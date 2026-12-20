@@ -1,0 +1,36 @@
+-- SPDX-FileCopyrightText: 2026 JimKnopfIoT
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Made-up test device: 10 bit IR, vector port, all kinds of outputs
+entity ALPHA is
+  generic (PHYSICAL_PIN_MAP : string := "QFP16");
+  port (CLK : in bit; D : inout bit_vector(1 downto 0); IRQ_N : out bit;
+        LED, AUX : out bit; VCC : linkage bit_vector(0 to 1); BIDI : inout bit;
+        TCK, TMS, TDI : in bit; TDO : out bit);
+  use STD_1149_1_2001.all;
+  attribute COMPONENT_CONFORMANCE of ALPHA : entity is "STD_1149_1_2001";
+  attribute PIN_MAP of ALPHA : entity is PHYSICAL_PIN_MAP;
+  constant QFP16 : PIN_MAP_STRING := "CLK : 1, D : (2, 3), IRQ_N : 4, " &
+    "LED : 5, AUX : 6, VCC : (7, 8), BIDI : 9, TCK:10, TMS:11, TDI:12, TDO:13";
+  constant BGA16 : PIN_MAP_STRING := "CLK:A1, D:(B1,B2), IRQ_N:C1, LED:C2, AUX:C3," &
+    "VCC:(D1,D2), BIDI:D3, TCK:A2, TMS:A3, TDI:A4, TDO:B4";
+  attribute TAP_SCAN_IN of TDI : signal is true;
+  attribute TAP_SCAN_CLOCK of TCK : signal is (10.0e6, BOTH);
+  attribute INSTRUCTION_LENGTH of ALPHA : entity is 10;
+  attribute INSTRUCTION_OPCODE of ALPHA : entity is
+    "BYPASS (1111111111), EXTEST (0000000000)," &  -- comment "with" quotes
+    "SAMPLE (0000000101), IDCODE (0000000110)";
+  attribute INSTRUCTION_CAPTURE of ALPHA : entity is "0101010101";
+  attribute IDCODE_REGISTER of ALPHA : entity is "XXXX" & "0010000010100001" & "00001101110" & "1";
+  attribute BOUNDARY_LENGTH of ALPHA : entity is 10;
+  attribute BOUNDARY_REGISTER of ALPHA : entity is
+    "0 (BC_1, CLK, input, X)," &
+    "1 (BC_1, D(0), input, X)," &
+    "2 (BC_1, D(0), output3, X, 3, 1, Z)," &
+    "3 (BC_1, *, control, 1)," &
+    "4 (BC_1, D(1), input, X)," &
+    "5 (BC_1, D(1), output3, X, 3, 1, Z)," &
+    "6 (BC_1, IRQ_N, output2, 1, 6, 1, WEAK1)," &
+    "7 (BC_1, LED, output2, 0)," &
+    "8 (BC_7, BIDI, bidir, X, 9, 0, PULL0)," &
+    "9 (BC_2, *, controlr, 0)";
+end ALPHA;

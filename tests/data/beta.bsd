@@ -1,0 +1,12 @@
+-- SPDX-FileCopyrightText: 2026 JimKnopfIoT
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Made-up test device: 4 bit IR, no IDCODE, old instruction name
+entity beta is
+  port (A : in bit; Y : out bit);
+  constant SO4 : PIN_MAP_STRING := "A:1, Y:2";
+  attribute INSTRUCTION_LENGTH of beta : entity is 4;
+  attribute INSTRUCTION_OPCODE of beta : entity is "EXTEST (0000), SAMPLE/PRELOAD (0010, 0011), BYPASS (1111)";
+  attribute INSTRUCTION_CAPTURE of beta : entity is "XX01";
+  attribute BOUNDARY_LENGTH of beta : entity is 2;
+  attribute BOUNDARY_REGISTER of beta : entity is "1 (BC_1, A, input, X), 0 (BC_1, Y, output2, 1)";
+end beta;
