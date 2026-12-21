@@ -28,19 +28,28 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
   every scan marked
 - Waveforms with separate traces for pin level and output driver, including
   high impedance and pull-ups
-- Two cursors that snap to edges and show the time between them
+- Two cursors that snap to edges and show the time between them; jump to the
+  next or previous edge, go to a time, or type in the visible time span
 - Buses: several pins shown as one hexadecimal value
 - Trigger on edges, levels and bus values, with adjustable time before and after
-- View of the chip from above with the levels of all pins
+- View of the chip from above with the levels of all pins, also all chips of
+  the chain side by side, with the instruction each one has loaded
 - Choice of the package, if the BSDL file describes several
-- Watch list with change counter, pin search with wildcards, own pin names
+- Watch list with change counters that can be set back to zero, pin search
+  with wildcards, own pin names
+- Pins without a boundary scan cell (supply, analog, JTAG) are listed in grey,
+  so it is clear why they cannot be watched
+- Properties of every chip: IDCODE decoded, BSDL file, cells, instructions
 - Imports signal names from Quartus `.qsf`, ISE `.ucf` and Vivado `.xdc` files
 - Notices when a chip loses power or resets its JTAG logic, marks the gap and
   reconnects by itself
-- Projects and VCD export, for example for GTKWave
-- Only loads the `SAMPLE` and `BYPASS` instructions, so it never drives pins.
-  The one exception is the query of an STM32F1, which switches on its debug
-  port and asks first
+- Projects and VCD export, for example for GTKWave; the JTAG log can be saved
+  as text
+- JTAG reset and detecting the chain again without losing names and waveforms
+- Watches with `SAMPLE` and leaves chips out with `BYPASS`, so by default it
+  never drives pins. Two exceptions, both only after a warning: driving pins
+  with `EXTEST` (see below) and the query of an STM32F1, which switches on its
+  debug port
 
 ## Screenshots
 
@@ -92,6 +101,27 @@ the debug port of a chip with active read protection locks its flash, also for
 the program running on it: the device may hang until it is switched off and on
 again, with its outputs as they were. Disconnect heaters, motors and the like
 before. The window warns about this before every check.
+
+## Driving pins (EXTEST)
+
+A chip can be switched from *SAMPLE* to *EXTEST* in the chain panel. ProperProbe
+then controls all of its pins, not its program. The outputs start with the
+values the chip drove a moment before, so nothing jumps; after that single pins
+can be set to 0, 1 or Z (click on their output value in the pin list, or
+`Ctrl`+`0`, `1`, `Z`, `T` for the selected pin), buses to a hex value, or the
+whole chip to the safe values of its BSDL file or to all drivers off. Pins
+that share an enable bit are switched on and off together; the status line
+says so.
+
+This can damage a board: an output driving against another one, or a heater
+that stays on. Disconnect such loads and check the schematic first. While a
+chip drives its pins, fast sampling, signal recognition, the I²C recording and
+the queries are locked, as their bursts would overwrite the driven values.
+*Reset* (`F8`), switching back to *SAMPLE*, disconnecting or closing the
+program give the pins back to the chip.
+
+So far EXTEST has only been tested with the simulated board, not on real
+hardware.
 
 ## What it can and cannot see
 
@@ -148,13 +178,19 @@ the top right of the start page, or for one start with `--language en`.
 
 | Key | |
 |---|---|
-| `Space` | start and stop recording |
+| `Space`, `F5` | start and stop recording |
 | `T` | wait for the trigger |
 | `F`, `L` | show everything, follow the end |
 | `+`, `-`, `Ctrl`+wheel | zoom |
 | click, `Shift`+click | cursor A, cursor B |
+| `←`, `→` | previous, next edge of the clicked waveform, or of all |
+| `G` | go to a time |
 | `Esc` | remove the cursors, close the package view |
-| `Ctrl+F`, `Ctrl+S`, `Ctrl+O` | search, save and open a project |
+| `Ctrl+F`, `F3` | search |
+| `Ctrl+S`, `Ctrl+O` | save and open a project |
+| `F2` | detect the chain again |
+| `F8` | JTAG reset, gives driven pins back |
+| `Ctrl+0`, `Ctrl+1`, `Ctrl+Z`, `Ctrl+T` | set the selected pin to 0, 1, Z or toggle it (EXTEST only) |
 
 There is also a command line tool:
 

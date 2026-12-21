@@ -28,6 +28,13 @@ ApplicationWindow {
     function openBus() { busWindow.show() }
     function openQuery() { queryWindow.show() }
     function openJtag() { jtagWindow.show() }
+    // For screenshots of the first chip with a BSDL file.
+    function openDialog(name) {
+        const d = session.devices.findIndex(x => x.name)
+        if (name === "device") deviceDialog.show(d)
+        else if (name === "extest") extestDialog.ask(d)
+        else if (name === "chips") { chip = d; packagePanel.all = true }
+    }
     onClosing: { lineWindow.close(); jtagWindow.close(); queryWindow.close(); busWindow.close() }
 
     StartPage {
@@ -65,6 +72,8 @@ ApplicationWindow {
                     onAssign: d => { bsdl.device = d; bsdl.open() }
                     onNames: d => { names.device = d; names.open() }
                     onShow: d => window.chip = window.chip === d ? -1 : d
+                    onDetails: d => deviceDialog.show(d)
+                    onExtest: d => extestDialog.ask(d)
                 }
                 PinPanel {
                     id: pins
@@ -77,7 +86,7 @@ ApplicationWindow {
                 spacing: 12
                 WatchPanel { Layout.fillWidth: true }
                 WavePanel { id: waves; onOpenLine: p => window.openLine(p); visible: !window.packageShown; Layout.fillWidth: true; Layout.fillHeight: true }
-                PackagePanel { visible: window.packageShown; device: window.chip; Layout.fillWidth: true; Layout.fillHeight: true; onClosed: window.chip = -1 }
+                PackagePanel { id: packagePanel; visible: window.packageShown; device: window.chip; Layout.fillWidth: true; Layout.fillHeight: true; onClosed: window.chip = -1 }
             }
         }
     }
@@ -150,6 +159,60 @@ ApplicationWindow {
         }
     }
 
+    DeviceDialog { id: deviceDialog }
+
+    // EXTEST takes the pins away from the chip: only after a warning.
+    Dialog {
+        id: extestDialog
+        property int device: -1
+        function ask(d) { device = d; understood.checked = false; open() }
+        anchors.centerIn: parent
+        modal: true
+        width: 520
+        padding: 22
+        background: Card { accent: Pm5.red; color: Pm5.popup }
+        contentItem: Column {
+            spacing: 14
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: qsTr("Chip %1 soll seine Pins treiben (EXTEST)").arg(extestDialog.device)
+                color: Pm5.red; font.pixelSize: 17; font.bold: true
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25
+                color: Pm5.text; font.pixelSize: 13
+                text: qsTr("Dann bestimmt ProperProbe <b>alle</b> Pins dieses Chips, nicht mehr sein Programm. Die Ausgänge behalten zuerst den Wert, den sie gerade haben; danach lassen sie sich einzeln, als Bus oder mit den sicheren Werten aus der BSDL-Datei setzen.")
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25
+                color: Pm5.dim; font.pixelSize: 12
+                text: qsTr("• Der Chip reagiert nicht mehr auf seine Eingänge, die Schaltung bleibt im jetzigen Zustand stehen.\n• Ein Ausgang, der gegen einen anderen treibt, kann Bauteile zerstören. Vorher den Schaltplan prüfen.\n• Heizungen, Motoren, Netzteile und Ähnliches vorher abklemmen.\n• Schnelles Abtasten, Signalerkennung, I²C-Mitschnitt und Abfragen sind solange gesperrt.\n• Zurück: Beobachten wählen, Reset (F8), Trennen oder Board aus- und einschalten.")
+            }
+            CheckBox {
+                id: understood
+                text: qsTr("Verstanden, die Schaltung verträgt das")
+                indicator: Rectangle {
+                    x: understood.leftPadding; anchors.verticalCenter: parent.verticalCenter
+                    width: 20; height: 20; radius: 6
+                    color: understood.checked ? Pm5.alpha(Pm5.red, 0.3) : "transparent"
+                    border.color: Pm5.red
+                    Text { anchors.centerIn: parent; visible: understood.checked; text: "✓"; color: Pm5.red; font.pixelSize: 14; font.bold: true }
+                }
+                contentItem: Text { leftPadding: understood.indicator.width + 10; text: understood.text; color: Pm5.text; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: extestDialog.close() }
+                PmButton {
+                    text: qsTr("Pins übernehmen"); accent: Pm5.red
+                    enabled: understood.checked
+                    onClicked: { session.setInstruction(extestDialog.device, "EXTEST"); extestDialog.close() }
+                }
+            }
+        }
+    }
+
     FileDialog { id: projectOpen; title: qsTr("Projekt öffnen"); nameFilters: [qsTr("Projekte (*.pprobe)")]; onAccepted: session.loadProject(selectedFile) }
     FileDialog { id: projectSave; title: qsTr("Projekt speichern"); fileMode: FileDialog.SaveFile; defaultSuffix: "pprobe"; nameFilters: [qsTr("Projekte (*.pprobe)")]; onAccepted: session.saveProject(selectedFile) }
     FileDialog { id: vcd; title: qsTr("Aufzeichnung exportieren"); fileMode: FileDialog.SaveFile; defaultSuffix: "vcd"; nameFilters: ["Value Change Dump (*.vcd)"]; onAccepted: session.exportVcd(selectedFile) }
@@ -168,4 +231,16 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; enabled: window.connected; onActivated: pins.focusSearch() }
     Shortcut { sequence: "Ctrl+S"; enabled: window.connected; onActivated: projectSave.open() }
     Shortcut { sequence: "Ctrl+O"; enabled: !session.busy; onActivated: projectOpen.open() }
+    // Function keys as in older boundary scan tools.
+    Shortcut { sequence: "F2"; enabled: window.connected && !session.busy; onActivated: session.rescan() }
+    Shortcut { sequence: "F3"; enabled: window.connected; onActivated: pins.focusSearch() }
+    Shortcut { sequence: "F5"; enabled: window.connected; onActivated: session.running ? session.stop() : session.start() }
+    Shortcut { sequence: "F8"; enabled: window.connected; onActivated: session.jtagReset() }
+    Shortcut { sequence: "Left"; enabled: window.keys && !window.packageShown; onActivated: waves.edge(false) }
+    Shortcut { sequence: "Right"; enabled: window.keys && !window.packageShown; onActivated: waves.edge(true) }
+    Shortcut { sequence: "G"; enabled: window.keys && !window.packageShown; onActivated: waves.askTime() }
+    Shortcut { sequence: "Ctrl+0"; enabled: window.keys && pins.selected >= 0; onActivated: session.drivePin(pins.selected, "0") }
+    Shortcut { sequence: "Ctrl+1"; enabled: window.keys && pins.selected >= 0; onActivated: session.drivePin(pins.selected, "1") }
+    Shortcut { sequence: "Ctrl+Z"; enabled: window.keys && pins.selected >= 0; onActivated: session.drivePin(pins.selected, "Z") }
+    Shortcut { sequence: "Ctrl+T"; enabled: window.keys && pins.selected >= 0; onActivated: session.drivePin(pins.selected, "toggle") }
 }

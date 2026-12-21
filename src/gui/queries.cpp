@@ -53,6 +53,8 @@ void Queries::check()
         try {
             if (!worker_.chain())
                 throw DebugError("no chain detected");
+            if (worker_.chain()->driving())
+                throw DebugError(tr("Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen").toStdString());
             const Stm32F1Info i = readStm32F1(*worker_.chain(), size_t(d));
             r = {{"id", i.deviceId}, {"options", i.options}, {"locked", i.readProtected()}, {"error", i.optionError()},
                  {"write", i.writeProtection}, {"flash", i.flashKb}, {"ram", i.ramKb}};
@@ -127,6 +129,8 @@ void Queries::readNext()
         try {
             if (!worker_.chain() || d < 1)
                 throw DebugError("no chain detected");
+            if (worker_.chain()->driving())
+                throw DebugError(tr("Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen").toStdString());
             ArmDebug debug(*worker_.chain(), size_t(d) - 1);
             for (uint32_t w : debug.read(at, words))
                 for (int k = 0; k < 4; ++k)

@@ -79,10 +79,14 @@ void WaveView::setSession(Session *s)
         follow_ = true;
         clearCursors();
     });
-    for (auto sig : {&QAbstractItemModel::modelReset})
-        connect(s->waves(), sig, this, [this] { update(); });
-    connect(s->waves(), &WaveModel::countChanged, this, [this] { update(); });
-    connect(s->waves(), &QAbstractItemModel::rowsMoved, this, [this] { update(); });
+    // The clicked row is gone or elsewhere.
+    const auto rowsChanged = [this] {
+        row_ = -1;
+        emit viewChanged();
+    };
+    connect(s->waves(), &QAbstractItemModel::modelReset, this, rowsChanged);
+    connect(s->waves(), &WaveModel::countChanged, this, rowsChanged);
+    connect(s->waves(), &QAbstractItemModel::rowsMoved, this, rowsChanged);
     emit sessionChanged();
 }
 
@@ -128,6 +132,81 @@ void WaveView::zoom(double factor, double x)
         onTick();
 }
 
+void WaveView::setSpan(double s)
+{
+    if (!(s > 0))
+        return;
+    s = std::clamp(s, 50e-6, 36000.0);
+    // Cursor A stays where it is, else the middle.
+    const double at = cursorA_ >= start_ && cursorA_ <= start_ + span_ ? cursorA_ : start_ + span_ / 2;
+    if (!follow_)
+        start_ = at - (at - start_) / span_ * s;
+    span_ = s;
+    emit viewChanged();
+    if (follow_ && session_)
+        onTick();
+}
+
+bool WaveView::jumpEdge(bool forward)
+{
+    if (!session_)
+        return false;
+    WaveModel *w = session_->waves();
+    std::vector<int> tracks;
+    if (row_ >= 0 && row_ < w->count())
+        tracks = w->tracks(row_);
+    else
+        for (int r = 0; r < w->count(); ++r)
+            for (int t : w->tracks(r))
+                tracks.push_back(t);
+    const double from = cursorA_ >= 0 ? cursorA_ : start_ + span_ / 2;
+    const double eps = 1e-9;
+    double best = forward ? 1e300 : -1e300;
+    const Capture &cap = session_->capture();
+    // Only real edges: no change from or to a gap.
+    const auto edge = [](const std::vector<Change> &c, long k) {
+        return k > 0 && c[size_t(k)].level != Level::Gap && c[size_t(k - 1)].level != Level::Gap;
+    };
+    for (int t : tracks) {
+        const auto &c = cap.tracks()[size_t(t)].changes;
+        long k = cap.find(t, from);
+        if (forward) {
+            for (++k; k < long(c.size()); ++k)
+                if (c[size_t(k)].time > from + eps && edge(c, k)) {
+                    best = std::min(best, c[size_t(k)].time);
+                    break;
+                }
+        } else {
+            for (; k >= 0; --k)
+                if (c[size_t(k)].time < from - eps && edge(c, k)) {
+                    best = std::max(best, c[size_t(k)].time);
+                    break;
+                }
+        }
+    }
+    if (std::abs(best) > 1e299)
+        return false;
+    cursorA_ = best;
+    session_->setValueTime(best);
+    if (best < start_ || best > start_ + span_) {
+        follow_ = false;
+        start_ = best - span_ / 2;
+    }
+    emit viewChanged();
+    return true;
+}
+
+void WaveView::goTo(double t)
+{
+    if (!session_ || t < 0)
+        return;
+    follow_ = false;
+    start_ = t - span_ / 2;
+    cursorA_ = t;
+    session_->setValueTime(t);
+    emit viewChanged();
+}
+
 void WaveView::fit()
 {
     if (!session_ || session_->capture().empty())
@@ -153,10 +232,14 @@ void WaveView::pan(double pixels)
 void WaveView::placeCursor(double x, double y, bool second)
 {
     double t = toTime(x);
+    if (!second)
+        row_ = -1;
     if (session_ && y > AxisHeight) {
         const int row = int((y - AxisHeight + scrollY_) / rowHeight_);
         WaveModel *w = session_->waves();
         if (row >= 0 && row < w->count()) {
+            if (!second)
+                row_ = row;
             const double clicked = t;
             double best = 9; // pixels
             for (int track : w->tracks(row)) {
@@ -182,6 +265,7 @@ void WaveView::placeCursor(double x, double y, bool second)
 void WaveView::clearCursors()
 {
     cursorA_ = cursorB_ = -1;
+    row_ = -1;
     if (session_)
         session_->setValueTime(-1);
     emit viewChanged();

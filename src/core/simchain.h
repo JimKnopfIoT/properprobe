@@ -36,6 +36,8 @@ public:
     // Short brownout of one device: its TAP and instruction reset.
     void glitch(size_t i);
     bool extestSeen() const { return extest_; }
+    // Levels that the pins take: in EXTEST from the preloaded data.
+    Bits pins(size_t i) const { return devices_.at(i)->instruction == "EXTEST" ? driven(*devices_.at(i)) : devices_.at(i)->boundary; }
     long clocks() const { return clocks_; }
 
 private:
@@ -43,6 +45,7 @@ private:
         TapState state = TapState::Reset;
     };
     static void resetNode(Node &n);
+    static Bits driven(const Node &n);
     void leave(Node &n);
 
     std::vector<std::unique_ptr<Node>> devices_;

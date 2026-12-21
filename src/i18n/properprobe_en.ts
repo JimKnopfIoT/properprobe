@@ -4,6 +4,10 @@
 <context>
     <name>BusLog</name>
     <message>
+        <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
+        <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
+    </message>
+    <message>
         <source>Mitschnitt fehlgeschlagen: %1</source>
         <translation>Recording failed: %1</translation>
     </message>
@@ -110,6 +114,24 @@
         <translation>JTAG chain</translation>
     </message>
     <message>
+        <source>Neu einlesen</source>
+        <translation>Rescan</translation>
+    </message>
+    <message>
+        <source>Kette neu erkennen, Namen und Kurven bleiben (F2)</source>
+        <translation>Detect the chain again, names and waveforms stay (F2)</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <source>JTAG-Reset: alle Chips arbeiten wieder selbst,
+getriebene Pins werden freigegeben (F8)</source>
+        <translation>JTAG reset: all chips work on their own again,
+driven pins are released (F8)</translation>
+    </message>
+    <message>
         <source>Unbekannter Chip</source>
         <translation>Unknown chip</translation>
     </message>
@@ -126,6 +148,14 @@
         <translation>Package</translation>
     </message>
     <message>
+        <source>Befehl im Chip</source>
+        <translation>Instruction in the chip</translation>
+    </message>
+    <message>
+        <source>Eigenschaften des Chips</source>
+        <translation>Properties of the chip</translation>
+    </message>
+    <message>
         <source>Gehäuse mit den Pegeln aller Pins zeigen</source>
         <translation>Show the package with the levels of all pins</translation>
     </message>
@@ -140,6 +170,109 @@
     <message>
         <source>BSDL-Datei zuordnen</source>
         <translation>Assign a BSDL file</translation>
+    </message>
+    <message>
+        <source>Beobachten (SAMPLE)</source>
+        <translation>Watch (SAMPLE)</translation>
+    </message>
+    <message>
+        <source>Pins treiben (EXTEST) …</source>
+        <translation>Drive pins (EXTEST) …</translation>
+    </message>
+    <message>
+        <source>Auslassen (BYPASS)</source>
+        <translation>Leave out (BYPASS)</translation>
+    </message>
+    <message>
+        <source>Alle auf sichere Werte (BSDL)</source>
+        <translation>All to safe values (BSDL)</translation>
+    </message>
+    <message>
+        <source>Alle Ausgänge hochohmig (Z)</source>
+        <translation>All outputs high impedance (Z)</translation>
+    </message>
+</context>
+<context>
+    <name>DeviceDialog</name>
+    <message>
+        <source>Position</source>
+        <translation>Position</translation>
+    </message>
+    <message>
+        <source>%1 (0 liegt am TDO)</source>
+        <translation>%1 (0 is next to TDO)</translation>
+    </message>
+    <message>
+        <source>IDCODE</source>
+        <translation>IDCODE</translation>
+    </message>
+    <message>
+        <source>Hersteller</source>
+        <translation>Manufacturer</translation>
+    </message>
+    <message>
+        <source>Bauteil, Version</source>
+        <translation>Part, version</translation>
+    </message>
+    <message>
+        <source>IR-Länge</source>
+        <translation>IR length</translation>
+    </message>
+    <message>
+        <source>Befehl jetzt</source>
+        <translation>Instruction now</translation>
+    </message>
+    <message>
+        <source>BSDL-Datei</source>
+        <translation>BSDL file</translation>
+    </message>
+    <message>
+        <source>eingebaut</source>
+        <translation>built in</translation>
+    </message>
+    <message>
+        <source>Entity</source>
+        <translation>Entity</translation>
+    </message>
+    <message>
+        <source>Gehäuse</source>
+        <translation>Package</translation>
+    </message>
+    <message>
+        <source>Boundary-Register</source>
+        <translation>Boundary register</translation>
+    </message>
+    <message>
+        <source>%1 Zellen: %2 Eingänge, %3 Ausgänge, %4 Freigaben, %5 intern</source>
+        <translation>%1 cells: %2 inputs, %3 outputs, %4 enables, %5 internal</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Pins</translation>
+    </message>
+    <message>
+        <source>%1 sichtbar, %2 ohne Zelle</source>
+        <translation>%1 visible, %2 without a cell</translation>
+    </message>
+    <message>
+        <source>IR-Capture</source>
+        <translation>IR capture</translation>
+    </message>
+    <message>
+        <source>Befehle</source>
+        <translation>Instructions</translation>
+    </message>
+    <message>
+        <source>Hinweise</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <source>Chip %1</source>
+        <translation>Chip %1</translation>
+    </message>
+    <message>
+        <source>Schließen</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>
@@ -264,6 +397,14 @@ but not the recording (Ctrl+S)</translation>
         <translation>Clear</translation>
     </message>
     <message>
+        <source>Speichern</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>Die zuletzt gesendeten Befehle als Text speichern</source>
+        <translation>Save the latest commands as text</translation>
+    </message>
+    <message>
         <source>Anzeige angehalten</source>
         <translation>Display paused</translation>
     </message>
@@ -290,6 +431,14 @@ but not the recording (Ctrl+S)</translation>
     <message>
         <source>Noch kein JTAG-Verkehr</source>
         <translation>No JTAG traffic yet</translation>
+    </message>
+    <message>
+        <source>JTAG-Mitschnitt speichern</source>
+        <translation>Save JTAG log</translation>
+    </message>
+    <message>
+        <source>Text (*.txt)</source>
+        <translation>Text (*.txt)</translation>
     </message>
 </context>
 <context>
@@ -442,6 +591,34 @@ but not the recording (Ctrl+S)</translation>
         <translation>Add</translation>
     </message>
     <message>
+        <source>Chip %1 soll seine Pins treiben (EXTEST)</source>
+        <translation>Chip %1 is to drive its pins (EXTEST)</translation>
+    </message>
+    <message>
+        <source>Dann bestimmt ProperProbe &lt;b&gt;alle&lt;/b&gt; Pins dieses Chips, nicht mehr sein Programm. Die Ausgänge behalten zuerst den Wert, den sie gerade haben; danach lassen sie sich einzeln, als Bus oder mit den sicheren Werten aus der BSDL-Datei setzen.</source>
+        <translation>ProperProbe then controls &lt;b&gt;all&lt;/b&gt; pins of this chip, no longer its program. At first the outputs keep the value they have now; after that they can be set one by one, as a bus or to the safe values of the BSDL file.</translation>
+    </message>
+    <message>
+        <source>• Der Chip reagiert nicht mehr auf seine Eingänge, die Schaltung bleibt im jetzigen Zustand stehen.
+• Ein Ausgang, der gegen einen anderen treibt, kann Bauteile zerstören. Vorher den Schaltplan prüfen.
+• Heizungen, Motoren, Netzteile und Ähnliches vorher abklemmen.
+• Schnelles Abtasten, Signalerkennung, I²C-Mitschnitt und Abfragen sind solange gesperrt.
+• Zurück: Beobachten wählen, Reset (F8), Trennen oder Board aus- und einschalten.</source>
+        <translation>• The chip no longer reacts to its inputs, the circuit stays as it is now.
+• An output driving against another one can destroy parts. Check the schematic first.
+• Disconnect heaters, motors, power supplies and the like first.
+• Fast sampling, signal recognition, I²C recording and queries are locked meanwhile.
+• Back: choose Watch, Reset (F8), Disconnect, or switch the board off and on.</translation>
+    </message>
+    <message>
+        <source>Verstanden, die Schaltung verträgt das</source>
+        <translation>Understood, the circuit can take it</translation>
+    </message>
+    <message>
+        <source>Pins übernehmen</source>
+        <translation>Take over pins</translation>
+    </message>
+    <message>
         <source>Projekt öffnen</source>
         <translation>Open project</translation>
     </message>
@@ -485,12 +662,20 @@ but not the recording (Ctrl+S)</translation>
 <context>
     <name>PackagePanel</name>
     <message>
+        <source>Alle Chips</source>
+        <translation>All chips</translation>
+    </message>
+    <message>
         <source>Form: </source>
         <translation>Shape: </translation>
     </message>
     <message>
         <source>Die BSDL-Datei nennt keine Bauform, sie wird aus den Pin-Nummern geraten</source>
         <translation>The BSDL file does not name a shape, it is guessed from the pin numbers</translation>
+    </message>
+    <message>
+        <source>Alle Chips der Kette nebeneinander zeigen</source>
+        <translation>Show all chips of the chain side by side</translation>
     </message>
     <message>
         <source>Kurven</source>
@@ -614,6 +799,14 @@ The recording has short gaps meanwhile.</translation>
         <translation>Combine all filtered pins into one hex value, 2 to 64 pins</translation>
     </message>
     <message>
+        <source>ohne Zelle, nicht sichtbar</source>
+        <translation>no cell, not visible</translation>
+    </message>
+    <message>
+        <source>Pin setzen</source>
+        <translation>Set pin</translation>
+    </message>
+    <message>
         <source>Kurve</source>
         <translation>Waveform</translation>
     </message>
@@ -621,9 +814,17 @@ The recording has short gaps meanwhile.</translation>
         <source>Beobachten</source>
         <translation>Watch</translation>
     </message>
+    <message>
+        <source>Umschalten</source>
+        <translation>Toggle</translation>
+    </message>
 </context>
 <context>
     <name>Queries</name>
+    <message>
+        <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
+        <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
+    </message>
     <message>
         <source>Abfrage fehlgeschlagen: %1</source>
         <translation>Query failed: %1</translation>
@@ -835,6 +1036,14 @@ The recording has short gaps meanwhile.</translation>
         <translation>The chain has changed</translation>
     </message>
     <message>
+        <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
+        <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
+    </message>
+    <message>
+        <source>Der Chip antwortet nicht</source>
+        <translation>The chip does not answer</translation>
+    </message>
+    <message>
         <source>Bereit</source>
         <translation>Ready</translation>
     </message>
@@ -1034,6 +1243,10 @@ The recording has short gaps meanwhile.</translation>
         <translation>Project loaded</translation>
     </message>
     <message>
+        <source>Kette neu eingelesen</source>
+        <translation>Chain detected again</translation>
+    </message>
+    <message>
         <source>Noch nichts aufgezeichnet</source>
         <translation>Nothing recorded yet</translation>
     </message>
@@ -1044,6 +1257,90 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>VCD gespeichert: %1</source>
         <translation>VCD saved: %1</translation>
+    </message>
+    <message>
+        <source>Die BSDL-Datei von Chip %1 kennt kein EXTEST</source>
+        <translation>The BSDL file of chip %1 has no EXTEST</translation>
+    </message>
+    <message>
+        <source>Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, Reset (F8) oder Trennen</source>
+        <translation>Chip %1: ProperProbe now drives its pins (EXTEST). Back with Watch, Reset (F8) or Disconnect</translation>
+    </message>
+    <message>
+        <source>Chip %1 wird ausgelassen (BYPASS)</source>
+        <translation>Chip %1 is left out (BYPASS)</translation>
+    </message>
+    <message>
+        <source>Chip %1 wird wieder beobachtet (SAMPLE)</source>
+        <translation>Chip %1 is watched again (SAMPLE)</translation>
+    </message>
+    <message>
+        <source>%1 kann nicht getrieben werden, dazu den Chip auf Treiben (EXTEST) stellen</source>
+        <translation>%1 cannot be driven, switch its chip to driving (EXTEST) first</translation>
+    </message>
+    <message>
+        <source>%1 hat keinen abschaltbaren Treiber, Z geht nicht</source>
+        <translation>%1 has no driver that can be switched off, Z is not possible</translation>
+    </message>
+    <message>
+        <source>umgeschaltet</source>
+        <translation>toggled</translation>
+    </message>
+    <message>
+        <source>hochohmig</source>
+        <translation>high impedance</translation>
+    </message>
+    <message>
+        <source>auf %1</source>
+        <translation>set to %1</translation>
+    </message>
+    <message>
+        <source>%1 %2  ·  die Freigabe gilt auch für %3 weitere Pins</source>
+        <translation>%1 %2  ·  the enable also applies to %3 more pins</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 passt nicht in %2 Bit</source>
+        <translation>%1 does not fit into %2 bits</translation>
+    </message>
+    <message>
+        <source>%1 = %2</source>
+        <translation>%1 = %2</translation>
+    </message>
+    <message>
+        <source>Zuerst den Chip auf Treiben (EXTEST) stellen</source>
+        <translation>Switch the chip to driving (EXTEST) first</translation>
+    </message>
+    <message>
+        <source>Chip %1: %2 Zellen auf den sicheren Wert aus der BSDL-Datei gesetzt</source>
+        <translation>Chip %1: %2 cells set to the safe value of the BSDL file</translation>
+    </message>
+    <message>
+        <source>Chip %1: alle abschaltbaren Ausgänge hochohmig</source>
+        <translation>Chip %1: all outputs that can be switched off are high impedance</translation>
+    </message>
+    <message>
+        <source>JTAG-Reset: alle Chips arbeiten wieder selbst</source>
+        <translation>JTAG reset: all chips work on their own again</translation>
+    </message>
+    <message>
+        <source>Bank %1, Nummer 0x%2</source>
+        <translation>bank %1, number 0x%2</translation>
+    </message>
+    <message>
+        <source>JTAG-Mitschnitt von ProperProbe, älteste Befehle zuerst</source>
+        <translation>JTAG log of ProperProbe, oldest commands first</translation>
+    </message>
+    <message>
+        <source>Mitschnitt nicht gespeichert: %1</source>
+        <translation>Log not saved: %1</translation>
+    </message>
+    <message>
+        <source>Mitschnitt gespeichert: %1</source>
+        <translation>Log saved: %1</translation>
     </message>
 </context>
 <context>
@@ -1159,6 +1456,18 @@ The recording has short gaps meanwhile.</translation>
 <context>
     <name>WatchPanel</name>
     <message>
+        <source>Alle Wechselzähler auf null</source>
+        <translation>Set all change counters to zero</translation>
+    </message>
+    <message>
+        <source>alle</source>
+        <translation>all</translation>
+    </message>
+    <message>
+        <source>Zähler auf null</source>
+        <translation>Counter to zero</translation>
+    </message>
+    <message>
         <source>Wechsel</source>
         <translation>changes</translation>
     </message>
@@ -1172,6 +1481,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Verkleinern (−)</source>
         <translation>Zoom out (−)</translation>
+    </message>
+    <message>
+        <source>Sichtbare Zeitspanne, z. B. 20 ms</source>
+        <translation>Visible time span, e.g. 20 ms</translation>
     </message>
     <message>
         <source>Vergrößern (+)</source>
@@ -1194,8 +1507,16 @@ The recording has short gaps meanwhile.</translation>
         <translation>Follow the end of the recording (L)</translation>
     </message>
     <message>
-        <source>Leeren</source>
-        <translation>Remove all</translation>
+        <source>Vorige Flanke (←), der angeklickten Kurve oder aller</source>
+        <translation>Previous edge (←), of the clicked waveform or of all</translation>
+    </message>
+    <message>
+        <source>Nächste Flanke (→), der angeklickten Kurve oder aller</source>
+        <translation>Next edge (→), of the clicked waveform or of all</translation>
+    </message>
+    <message>
+        <source>Gehe zu Zeit (G)</source>
+        <translation>Go to time (G)</translation>
     </message>
     <message>
         <source>Alle Kurven und Busse aus der Ansicht nehmen</source>
@@ -1230,6 +1551,14 @@ The recording has short gaps meanwhile.</translation>
         <translation>after</translation>
     </message>
     <message>
+        <source>Sekunden nach dem Trigger</source>
+        <translation>Seconds after the trigger</translation>
+    </message>
+    <message>
+        <source>Sekunden vor dem Trigger</source>
+        <translation>Seconds before the trigger</translation>
+    </message>
+    <message>
         <source>Eingang</source>
         <translation>Input</translation>
     </message>
@@ -1260,6 +1589,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Triggerbedingung</source>
         <translation>Trigger condition</translation>
+    </message>
+    <message>
+        <source>Wert setzen</source>
+        <translation>Set value</translation>
     </message>
     <message>
         <source>Noch keine Kurven.
@@ -1311,6 +1644,54 @@ Click ∿ in the pin list or choose “Show all”.</translation>
         <source>0  Low</source>
         <translation>0  Low</translation>
     </message>
+    <message>
+        <source>Gehe zu Zeit</source>
+        <translation>Go to time</translation>
+    </message>
+    <message>
+        <source>z. B. 2,5 s oder 120 ms</source>
+        <translation>e.g. 2.5 s or 120 ms</translation>
+    </message>
+    <message>
+        <source>Bitte eine Zeit in s, ms oder µs eingeben</source>
+        <translation>Please enter a time in s, ms or µs</translation>
+    </message>
+    <message>
+        <source>Setzt Cursor A dorthin, gerechnet ab Beginn der Aufzeichnung</source>
+        <translation>Puts cursor A there, counted from the start of the recording</translation>
+    </message>
+    <message>
+        <source>Gehe zu</source>
+        <translation>Go to</translation>
+    </message>
+    <message>
+        <source>Wert für %1</source>
+        <translation>Value for %1</translation>
+    </message>
+    <message>
+        <source>Hex, z. B. 3F</source>
+        <translation>Hex, e.g. 3F</translation>
+    </message>
+    <message>
+        <source>Höchstens %1 Hex-Ziffern für %2 Bit. Der Chip gibt den Wert sofort aus.</source>
+        <translation>At most %1 hex digits for %2 bits. The chip puts the value out at once.</translation>
+    </message>
+    <message>
+        <source>Zuletzt:</source>
+        <translation>Recent:</translation>
+    </message>
+    <message>
+        <source>Alle Z</source>
+        <translation>All Z</translation>
+    </message>
+    <message>
+        <source>Treiber abschalten</source>
+        <translation>Switch the drivers off</translation>
+    </message>
+    <message>
+        <source>Setzen</source>
+        <translation>Set</translation>
+    </message>
 </context>
 <context>
     <name>main</name>
@@ -1343,8 +1724,8 @@ Click ∿ in the pin list or choose “Show all”.</translation>
         <translation>Language of the interface, only for this start: de or en.</translation>
     </message>
     <message>
-        <source>Öffnet ein Fenster: jtag, query, i2c oder den Namen eines Pins.</source>
-        <translation>Opens a window: jtag, query, i2c or the name of a pin.</translation>
+        <source>Öffnet ein Fenster: jtag, query, i2c, device, extest, chips oder den Namen eines Pins.</source>
+        <translation>Opens a window: jtag, query, i2c, device, extest, chips or the name of a pin.</translation>
     </message>
     <message>
         <source>Unbekannte Sprache, möglich sind de und en.</source>

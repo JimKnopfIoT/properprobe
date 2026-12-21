@@ -21,7 +21,8 @@ class WaveView : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(Session *session READ session WRITE setSession NOTIFY sessionChanged)
     Q_PROPERTY(double start READ start WRITE setStart NOTIFY viewChanged)
-    Q_PROPERTY(double span READ span NOTIFY viewChanged)
+    Q_PROPERTY(double span READ span WRITE setSpan NOTIFY viewChanged)
+    Q_PROPERTY(int row READ row NOTIFY viewChanged) // of the last click, -1: none
     Q_PROPERTY(bool follow READ follow WRITE setFollow NOTIFY viewChanged)
     Q_PROPERTY(double cursorA READ cursorA NOTIFY viewChanged) // < 0: not set
     Q_PROPERTY(double cursorB READ cursorB NOTIFY viewChanged)
@@ -35,6 +36,9 @@ public:
     double start() const { return start_; }
     void setStart(double t);
     double span() const { return span_; }
+    // Keeps cursor A or the middle in place, or the end while following.
+    void setSpan(double s);
+    int row() const { return row_; }
     bool follow() const { return follow_; }
     void setFollow(bool on);
     double cursorA() const { return cursorA_; }
@@ -46,6 +50,11 @@ public:
     // Snaps to an edge of the row under the mouse.
     Q_INVOKABLE void placeCursor(double x, double y, bool second);
     Q_INVOKABLE void clearCursors();
+    // Moves cursor A to the next or previous edge, of the clicked row or of
+    // all rows, and brings it into view. False if there is none.
+    Q_INVOKABLE bool jumpEdge(bool forward);
+    // Puts cursor A at that time, in the middle of the view.
+    Q_INVOKABLE void goTo(double t);
     void paint(QPainter *p) override;
 signals:
     void sessionChanged();
@@ -60,4 +69,5 @@ private:
     Session *session_ = nullptr;
     double start_ = 0, span_ = 10, cursorA_ = -1, cursorB_ = -1, rowHeight_ = 34, scrollY_ = 0;
     bool follow_ = true;
+    int row_ = -1;
 };

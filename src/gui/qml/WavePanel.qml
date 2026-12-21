@@ -10,10 +10,25 @@ Card {
     accent: Pm5.green
     readonly property int nameWidth: 236
     readonly property int axis: 34
+    readonly property bool narrow: width < 900 // smallest window: some labels go
     signal openLine(int pin)
     function fit() { view.fit() }
     function zoom(f) { view.zoom(f, view.width / 2) }
     function resetCursors() { view.clearCursors() }
+    function edge(forward) { view.jumpEdge(forward) }
+    function askTime() { timeDialog.open() }
+
+    // "1,5 ms" and the like; NaN if it cannot be read.
+    function seconds(text) {
+        const m = text.trim().replace(",", ".").match(/^(\d+(?:\.\d*)?|\.\d+)\s*(µs|us|ms|s)?$/i)
+        if (!m) return NaN
+        const unit = (m[2] || "s").toLowerCase()
+        return Number(m[1]) * (unit === "s" ? 1 : unit === "ms" ? 1e-3 : 1e-6)
+    }
+    function spanText(s) {
+        const [v, unit] = s < 1e-3 ? [s * 1e6, " µs"] : s < 1 ? [s * 1e3, " ms"] : [s, " s"]
+        return String(parseFloat(v.toPrecision(3))).replace(".", ",") + unit
+    }
 
     function duration(s) {
         const a = Math.abs(s)
@@ -24,11 +39,25 @@ Card {
         id: tools
         x: 14; y: 10; spacing: 8
         Text {
+            visible: !root.narrow
             height: 28; verticalAlignment: Text.AlignVCenter
             text: qsTr("Kurven"); color: Pm5.text; font.pixelSize: 14; font.bold: true
             rightPadding: 10
         }
         PmButton { implicitHeight: 28; text: "−"; hint: qsTr("Verkleinern (−)"); onClicked: root.zoom(1.5) }
+        Field {
+            id: span
+            width: 70; height: 28; leftPadding: 6; rightPadding: 6
+            horizontalAlignment: Text.AlignHCenter
+            text: root.spanText(view.span)
+            ToolTip.visible: hovered && !activeFocus; ToolTip.delay: 500; ToolTip.text: qsTr("Sichtbare Zeitspanne, z. B. 20 ms")
+            onEditingFinished: {
+                const s = root.seconds(text)
+                if (s > 0) view.span = s
+                text = Qt.binding(() => root.spanText(view.span))
+                focus = false
+            }
+        }
         PmButton { implicitHeight: 28; text: "+"; hint: qsTr("Vergrößern (+)"); onClicked: root.zoom(1 / 1.5) }
         PmButton { implicitHeight: 28; text: qsTr("Alles"); hint: qsTr("Ganze Aufzeichnung zeigen (F)"); onClicked: view.fit() }
         PmButton {
@@ -36,7 +65,10 @@ Card {
             hint: qsTr("Dem Ende der Aufzeichnung folgen (L)")
             onClicked: { view.follow = checked; checked = Qt.binding(() => view.follow) }
         }
-        PmButton { implicitHeight: 28; accent: Pm5.orange; text: qsTr("Leeren"); hint: qsTr("Alle Kurven und Busse aus der Ansicht nehmen"); onClicked: session.clearWaves() }
+        PmButton { implicitHeight: 28; implicitWidth: 30; leftPadding: 0; rightPadding: 0; text: "◀"; hint: qsTr("Vorige Flanke (←), der angeklickten Kurve oder aller"); onClicked: view.jumpEdge(false) }
+        PmButton { implicitHeight: 28; implicitWidth: 30; leftPadding: 0; rightPadding: 0; text: "▶"; hint: qsTr("Nächste Flanke (→), der angeklickten Kurve oder aller"); onClicked: view.jumpEdge(true) }
+        PmButton { implicitHeight: 28; implicitWidth: 30; leftPadding: 0; rightPadding: 0; text: "⇥"; hint: qsTr("Gehe zu Zeit (G)"); onClicked: timeDialog.open() }
+        PmButton { implicitHeight: 28; accent: Pm5.orange; text: "✕"; implicitWidth: 30; leftPadding: 0; rightPadding: 0; hint: qsTr("Alle Kurven und Busse aus der Ansicht nehmen"); onClicked: session.clearWaves() }
         Item { width: 6; height: 1 }
         PmButton {
             readonly property bool waiting: session.triggerState === "armed" || session.triggerState === "fired"
@@ -55,12 +87,14 @@ Card {
                 required property int index
                 readonly property real seconds: index ? session.triggerAfter : session.triggerBefore
                 spacing: 5
-                Text { height: 28; verticalAlignment: Text.AlignVCenter; text: time.modelData; color: Pm5.dim; font.pixelSize: 12 }
+                Text { visible: !root.narrow; height: 28; verticalAlignment: Text.AlignVCenter; text: time.modelData; color: Pm5.dim; font.pixelSize: 12 }
                 Field {
                     id: input
                     width: 52; height: 28; leftPadding: 8; rightPadding: 8
                     accent: Pm5.red
                     horizontalAlignment: Text.AlignHCenter
+                    ToolTip.visible: hovered && !activeFocus; ToolTip.delay: 500
+                    ToolTip.text: time.index ? qsTr("Sekunden nach dem Trigger") : qsTr("Sekunden vor dem Trigger")
                     text: String(time.seconds).replace(".", ",")
                     validator: RegularExpressionValidator { regularExpression: /\d{1,4}([.,]\d{0,3})?/ }
                     onEditingFinished: {
@@ -111,8 +145,9 @@ Card {
                 required property string match
                 required property string finding
                 required property int pin
+                required property int drivable
                 width: root.nameWidth; height: view.rowHeight
-                color: hover.hovered ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                color: view.row === index ? Pm5.alpha(Pm5.green, 0.12) : hover.hovered ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
                 radius: 8
                 HoverHandler { id: hover }
                 Rectangle {
@@ -162,6 +197,14 @@ Card {
                     visible: hover.hovered
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 7
+                    Text {
+                        visible: name.drivable > 0
+                        text: "≔"; font.pixelSize: 13; font.bold: true
+                        color: setHover.hovered ? Pm5.red : Pm5.alpha(Pm5.red, 0.7)
+                        HoverHandler { id: setHover; cursorShape: Qt.PointingHandCursor }
+                        ToolTip.visible: setHover.hovered; ToolTip.delay: 500; ToolTip.text: qsTr("Wert setzen")
+                        TapHandler { onTapped: driveDialog.start(name.index, name.label, name.bits || 1, name.drivable > 1) }
+                    }
                     Repeater {
                         model: ["▲", "▼", "✕"]
                         Text {
@@ -270,5 +313,89 @@ Card {
         options: [qsTr("Keine Bedingung"), qsTr("↑  Steigende Flanke"), qsTr("↓  Fallende Flanke"),
                   qsTr("↕  Beide Flanken"), qsTr("1  High"), qsTr("0  Low")]
         onPicked: choice => session.waves.setTrigger(row, choice)
+    }
+
+    Dialog {
+        id: timeDialog
+        property bool wrong: false
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: 320
+        padding: 20
+        background: Card { accent: Pm5.green; color: Pm5.popup }
+        onOpened: { wrong = false; when.text = view.cursorA >= 0 ? root.spanText(view.cursorA) : ""; when.forceActiveFocus(); when.selectAll() }
+        function apply() {
+            const s = root.seconds(when.text)
+            if (isNaN(s)) { wrong = true; return }
+            view.goTo(s)
+            close()
+        }
+        contentItem: Column {
+            spacing: 14
+            Text { text: qsTr("Gehe zu Zeit"); color: Pm5.text; font.pixelSize: 16; font.bold: true }
+            Field { id: when; width: parent.width; placeholderText: qsTr("z. B. 2,5 s oder 120 ms"); onTextEdited: timeDialog.wrong = false; onAccepted: timeDialog.apply() }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: timeDialog.wrong ? qsTr("Bitte eine Zeit in s, ms oder µs eingeben") : qsTr("Setzt Cursor A dorthin, gerechnet ab Beginn der Aufzeichnung")
+                color: timeDialog.wrong ? Pm5.red : Pm5.dim; font.pixelSize: 12
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: timeDialog.close() }
+                PmButton { text: qsTr("Gehe zu"); onClicked: timeDialog.apply() }
+            }
+        }
+    }
+
+    // Sets the pins of a row of a chip in EXTEST.
+    Dialog {
+        id: driveDialog
+        property int row: -1
+        property int bits: 1
+        property bool canZ: false
+        property string label
+        property var history: []
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: 380
+        padding: 20
+        background: Card { accent: Pm5.red; color: Pm5.popup }
+        function start(r, l, b, z) {
+            row = r; label = l; bits = b; canZ = z
+            history = session.busHistory(r)
+            value.text = history.length ? history[0] : ""
+            open()
+        }
+        function apply(v) { if (session.driveBus(row, v)) close() }
+        onOpened: { value.forceActiveFocus(); value.selectAll() }
+        contentItem: Column {
+            spacing: 14
+            Text { width: parent.width; elide: Text.ElideRight; text: qsTr("Wert für %1").arg(driveDialog.label); color: Pm5.text; font.pixelSize: 16; font.bold: true }
+            Field { id: value; width: parent.width; accent: Pm5.red; placeholderText: qsTr("Hex, z. B. 3F"); onAccepted: driveDialog.apply(text) }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: qsTr("Höchstens %1 Hex-Ziffern für %2 Bit. Der Chip gibt den Wert sofort aus.").arg(Math.ceil(driveDialog.bits / 4)).arg(driveDialog.bits)
+                color: Pm5.dim; font.pixelSize: 12; lineHeight: 1.2
+            }
+            Flow {
+                width: parent.width; spacing: 6
+                visible: driveDialog.history.length > 0
+                Text { height: 24; verticalAlignment: Text.AlignVCenter; text: qsTr("Zuletzt:"); color: Pm5.dim; font.pixelSize: 12 }
+                Repeater {
+                    model: driveDialog.history
+                    PmButton { required property string modelData; implicitHeight: 24; accent: Pm5.red; text: modelData; onClicked: driveDialog.apply(modelData) }
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                PmButton { visible: driveDialog.canZ; text: qsTr("Alle Z"); accent: Pm5.blue; hint: qsTr("Treiber abschalten"); onClicked: driveDialog.apply("Z") }
+                PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: driveDialog.close() }
+                PmButton { text: qsTr("Setzen"); accent: Pm5.red; onClicked: driveDialog.apply(value.text) }
+            }
+        }
     }
 }

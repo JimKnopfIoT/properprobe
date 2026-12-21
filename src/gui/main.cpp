@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     const QCommandLineOption arm("arm", QCoreApplication::translate("main", "Wartet nach dem Verbinden sofort auf den Trigger."));
     const QCommandLineOption chip("chip", QCoreApplication::translate("main", "Zeigt das Gehäuse dieses Chips, der erste ist 0."), "number");
     const QCommandLineOption lang("language", QCoreApplication::translate("main", "Sprache der Oberfläche, nur für diesen Start: de oder en."), "code");
-    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c oder den Namen eines Pins."), "window");
+    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c, device, extest, chips oder den Namen eines Pins."), "window");
     args.addOptions({demo, arm, chip, open, shot, delay, lang});
     args.process(app);
     if (args.isSet(lang) && !Language::known(args.value(lang))) {
@@ -85,12 +85,16 @@ int main(int argc, char **argv)
         session.loadProject(QUrl::fromLocalFile(args.positionalArguments().first()));
     QObject *root = engine.rootObjects().first();
     const QString extra = args.value(open);
+    // Windows of their own, and dialogs inside the main window.
+    const QStringList windows{"jtag", "query", "i2c"}, dialogs{"device", "extest", "chips"};
     QTimer wait; // until the chain and its pins are known
     QObject::connect(&wait, &QTimer::timeout, &app, [&, root] {
         const int pin = session.findPin(extra);
-        if (extra == "jtag" || extra == "query" || extra == "i2c" ? session.state() != "idle" && !session.busy() : pin >= 0) {
+        if (windows.contains(extra) || dialogs.contains(extra) ? session.state() != "idle" && !session.busy() : pin >= 0) {
             wait.stop();
-            if (extra == "jtag")
+            if (dialogs.contains(extra))
+                QMetaObject::invokeMethod(root, "openDialog", QVariant(extra));
+            else if (extra == "jtag")
                 QMetaObject::invokeMethod(root, "openJtag");
             else if (extra == "i2c")
                 QMetaObject::invokeMethod(root, "openBus");
@@ -104,8 +108,8 @@ int main(int argc, char **argv)
         wait.start(100);
     if (args.isSet(shot)) {
         auto *window = qobject_cast<QQuickWindow *>(root);
-        if (!extra.isEmpty())
-            window = root->findChild<QQuickWindow *>(extra == "jtag" || extra == "query" || extra == "i2c" ? extra : QString("line"));
+        if (!extra.isEmpty() && !dialogs.contains(extra))
+            window = root->findChild<QQuickWindow *>(windows.contains(extra) ? extra : QString("line"));
         QTimer::singleShot(int(args.value(delay).toDouble() * 1000), &app, [&app, window, file = args.value(shot)] {
             app.exit(window && window->grabWindow().save(file) ? 0 : 1);
         });

@@ -12,7 +12,9 @@ namespace {
 constexpr size_t MaxDevices = 64;
 constexpr size_t MaxIrBits = 1024;
 
-bool samplable(const Device &d) { return d.bsdl && d.bsdl->boundaryLength > 0 && !d.bsdl->sampleOpcode().empty(); }
+bool usable(const Device &d) { return d.bsdl && d.bsdl->boundaryLength > 0 && !d.bsdl->sampleOpcode().empty(); }
+bool samplable(const Device &d) { return usable(d) && d.mode != Mode::Bypass; }
+bool extest(const Device &d) { return usable(d) && d.mode == Mode::Extest; }
 
 std::string hex(uint32_t v)
 {
@@ -84,7 +86,7 @@ void Chain::detect()
     if (ir < int(ids.size()) * 2)
         throw ChainError("instruction registers are too short for " + std::to_string(ids.size()) + " devices");
     for (const auto &id : ids)
-        devices_.push_back({id, 0, nullptr});
+        devices_.push_back({id, 0, nullptr, Mode::Sample, {}});
     totalIr_ = ir;
     resolveIrLengths();
 }
@@ -109,6 +111,12 @@ void Chain::resolveIrLengths()
 void Chain::assign(size_t device, std::shared_ptr<const Bsdl> bsdl)
 {
     Device &d = devices_.at(device);
+    if (bsdl == d.bsdl)
+        return;
+    if (extest(d))
+        tap_.reset(); // the new file may have other cells
+    d.mode = Mode::Sample;
+    d.drive.clear();
     if (bsdl)
         d.irLength = bsdl->irLength;
     else if (d.bsdl)
@@ -128,6 +136,61 @@ void Chain::setIrLength(size_t device, int length)
     resolveIrLengths();
 }
 
+void Chain::setMode(size_t device, Mode mode)
+{
+    Device &d = devices_.at(device);
+    if (mode == d.mode)
+        return;
+    if (mode == Mode::Extest) {
+        if (!usable(d) || d.bsdl->opcode("EXTEST").empty())
+            throw ChainError("device " + std::to_string(device) + " has no EXTEST");
+        if (d.drive.size() != d.bsdl->cells.size())
+            throw ChainError("no data to drive the pins of device " + std::to_string(device));
+    }
+    const bool wasDriving = extest(d);
+    d.mode = mode;
+    if (wasDriving)
+        tap_.reset();
+    armed_ = false;
+}
+
+void Chain::setDrive(size_t device, Bits bits)
+{
+    Device &d = devices_.at(device);
+    if (!d.bsdl || bits.size() != d.bsdl->cells.size())
+        throw ChainError("drive data of device " + std::to_string(device) + " has the wrong length");
+    d.drive = std::move(bits);
+}
+
+bool Chain::driving() const
+{
+    return std::any_of(devices_.begin(), devices_.end(), extest);
+}
+
+void Chain::release()
+{
+    tap_.reset();
+    for (Device &d : devices_)
+        if (d.mode == Mode::Extest)
+            d.mode = Mode::Sample;
+    armed_ = false;
+}
+
+Bits Chain::scanData() const
+{
+    Bits tdi;
+    for (const Device &d : devices_) {
+        if (extest(d))
+            tdi.insert(tdi.end(), d.drive.begin(), d.drive.end());
+        else if (samplable(d))
+            for (const Cell &c : d.bsdl->cells) // preload safe values
+                tdi.push_back(c.safe == '1');
+        else
+            tdi.push_back(0);
+    }
+    return tdi;
+}
+
 void Chain::arm()
 {
     armed_ = false;
@@ -135,11 +198,25 @@ void Chain::arm()
     for (const Device &d : devices_)
         chosen.push_back(samplable(d));
     loadSample(chosen);
+    if (driving()) {
+        // SAMPLE/PRELOAD puts the data into the update latches first, so the
+        // pins take exactly these values the moment EXTEST is loaded.
+        tap_.shiftDr(scanData());
+        Bits ir;
+        for (const Device &d : devices_) {
+            const std::string op = extest(d) ? d.bsdl->opcode("EXTEST") : samplable(d) ? d.bsdl->sampleOpcode() : "";
+            const Bits b = op.empty() ? Bits(size_t(d.irLength), 1) : bitsFromMsbString(op);
+            ir.insert(ir.end(), b.begin(), b.end());
+        }
+        tap_.shiftIr(ir);
+    }
     armed_ = true;
 }
 
 std::optional<int> Chain::measureBoundary(size_t device, int longest)
 {
+    if (driving())
+        throw ChainError("pins are driven");
     armed_ = false;
     std::vector<bool> chosen(devices_.size(), false);
     chosen.at(device) = samplable(devices_.at(device));
@@ -201,6 +278,8 @@ void Chain::loadSample(const std::vector<bool> &chosen)
 
 Burst Chain::burst(size_t device, int cell, int clocks)
 {
+    if (driving())
+        throw ChainError("pins are driven");
     if (!samplable(devices_.at(device)))
         throw ChainError("no device with a usable BSDL file");
     if (!armed_)
@@ -223,6 +302,8 @@ size_t Chain::position(size_t device, int cell) const
 
 Bursts Chain::bursts(const std::vector<size_t> &positions, int clocks)
 {
+    if (driving())
+        throw ChainError("pins are driven");
     if (!armed_)
         arm();
     const size_t length = *std::max_element(positions.begin(), positions.end()) + 1;
@@ -252,6 +333,8 @@ Bursts Chain::bursts(const std::vector<size_t> &positions, int clocks)
 
 double Chain::findBurstSpeed()
 {
+    if (driving())
+        return 0;
     const double fastest = tap_.burstSpeed();
     for (double hz = fastest; hz > 0 && hz >= std::min(fastest, 1e6); hz /= 2.5) {
         const double set = setSpeed(hz);
@@ -304,17 +387,9 @@ Sample Chain::sample()
 
         const Bits mark = bitsFromU32(Sentinel);
         Bits tdi = mark;
-        size_t len = 0;
-        for (const Device &d : devices_) {
-            if (samplable(d)) {
-                for (const Cell &c : d.bsdl->cells) // preload safe values
-                    tdi.push_back(c.safe == '1');
-                len += size_t(d.bsdl->boundaryLength);
-            } else {
-                tdi.push_back(0);
-                ++len;
-            }
-        }
+        const Bits data = scanData();
+        tdi.insert(tdi.end(), data.begin(), data.end());
+        const size_t len = data.size();
         const Bits tdo = tap_.shiftDr(tdi);
         if (!std::equal(mark.begin(), mark.end(), tdo.begin() + long(len))) {
             armed_ = false;

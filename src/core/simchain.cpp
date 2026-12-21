@@ -4,6 +4,7 @@
 #include "simchain.h"
 
 #include <algorithm>
+#include <map>
 
 namespace properprobe {
 
@@ -41,6 +42,33 @@ void SimChain::setPower(bool on)
 
 void SimChain::glitch(size_t i) { resetNode(*devices_.at(i)); }
 
+// Inputs see what the enabled outputs of the boundary register drive.
+Bits SimChain::driven(const Node &n)
+{
+    const Bsdl &b = *n.bsdl;
+    Bits out = n.boundary;
+    if (n.preload.size() != b.cells.size())
+        return out;
+    std::map<std::string, std::pair<int, int>> ports; // output cell, input cell
+    for (size_t i = 0; i < b.cells.size(); ++i) {
+        const Cell &c = b.cells[i];
+        auto &[o, in] = ports.try_emplace(c.port, -1, -1).first->second;
+        if (c.function == CellFunction::Output2 || c.function == CellFunction::Output3 || c.function == CellFunction::Bidir)
+            o = int(i);
+        if (c.function == CellFunction::Input || c.function == CellFunction::Bidir || c.function == CellFunction::Clock)
+            in = int(i);
+    }
+    for (const auto &[port, cells] : ports) {
+        const auto [o, in] = cells;
+        if (port.empty() || o < 0 || in < 0)
+            continue;
+        const Cell &c = b.cells[size_t(o)];
+        if (!c.controlCell || n.preload[size_t(*c.controlCell)] != c.disableValue)
+            out[size_t(in)] = n.preload[size_t(o)];
+    }
+    return out;
+}
+
 // Capture and Update act on the clock that leaves the state.
 void SimChain::leave(Node &n)
 {
@@ -66,7 +94,7 @@ void SimChain::leave(Node &n)
         break;
     case TapState::CaptureDr:
         if (boundary)
-            n.dr = n.boundary;
+            n.dr = n.instruction == "EXTEST" ? driven(n) : n.boundary;
         else if (n.instruction == "IDCODE" && n.idcode)
             n.dr = bitsFromU32(*n.idcode);
         else

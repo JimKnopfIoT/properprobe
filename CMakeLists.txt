@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.21)
-project(properprobe VERSION 0.1.0 LANGUAGES CXX)
+project(properprobe VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,7 +63,7 @@ qt_add_executable(properprobe src/gui/main.cpp)
 target_compile_definitions(properprobe PRIVATE APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(properprobe PRIVATE properprobe_gui Qt6::Qml Qt6::QuickControls2)
 set_source_files_properties(src/gui/qml/Pm5.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow)
+set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow DeviceDialog)
 foreach(name IN LISTS qml_files)
   list(APPEND qml_paths src/gui/qml/${name}.qml)
   set_source_files_properties(src/gui/qml/${name}.qml PROPERTIES QT_RESOURCE_ALIAS ${name}.qml)
@@ -105,8 +105,12 @@ if(BUILD_TESTING)
   add_test(NAME gui.query COMMAND properprobe --demo --open query --delay 2 --screenshot ${CMAKE_BINARY_DIR}/query.png)
   add_test(NAME gui.i2c COMMAND properprobe --demo --open i2c --delay 2 --screenshot ${CMAKE_BINARY_DIR}/i2c.png)
   add_test(NAME gui.line COMMAND properprobe --demo --open FAN_TACH --delay 2 --screenshot ${CMAKE_BINARY_DIR}/line.png)
-  set_tests_properties(gui.interface gui.english gui.package gui.jtag gui.query gui.i2c gui.line PROPERTIES FAIL_REGULAR_EXPRESSION "qml|QML|rror")
-  set_tests_properties(${gui_names} gui.interface gui.english gui.package gui.jtag gui.query gui.i2c gui.line PROPERTIES TIMEOUT 60
+  add_test(NAME gui.device COMMAND properprobe --demo --open device --delay 2 --screenshot ${CMAKE_BINARY_DIR}/device.png)
+  add_test(NAME gui.extest COMMAND properprobe --demo --language en --open extest --delay 2 --screenshot ${CMAKE_BINARY_DIR}/extest.png)
+  add_test(NAME gui.chips COMMAND properprobe --demo --open chips --delay 2 --screenshot ${CMAKE_BINARY_DIR}/chips.png)
+  set(gui_shots gui.interface gui.english gui.package gui.jtag gui.query gui.i2c gui.line gui.device gui.extest gui.chips)
+  set_tests_properties(${gui_shots} PROPERTIES FAIL_REGULAR_EXPRESSION "qml|QML|rror")
+  set_tests_properties(${gui_names} ${gui_shots} PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;ASAN_OPTIONS=detect_leaks=0")
   add_test(NAME translation COMMAND ${CMAKE_COMMAND} -DLUPDATE=$<TARGET_FILE:Qt6::lupdate>
     -DSOURCES=${CMAKE_SOURCE_DIR}/src/gui -DTS=${CMAKE_SOURCE_DIR}/src/i18n/properprobe_en.ts

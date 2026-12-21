@@ -137,6 +137,12 @@ void Worker::open(std::unique_ptr<Transport> t)
 
 void Worker::close()
 {
+    if (chain_ && chain_->driving()) {
+        try {
+            chain_->release(); // never leave pins driven behind
+        } catch (const std::exception &) {
+        }
+    }
     chain_.reset(); // refers to the transport
     transport_.reset();
     demoClock_ = nullptr;
@@ -193,9 +199,11 @@ void Worker::step()
             if (demoClock_)
                 demoClock_(t);
             s = chain_->sample();
-            if (lineCell_ >= 0 && s.status == SampleStatus::Ok)
+            // Bursts would overwrite the data of driven pins.
+            const bool quick = s.status == SampleStatus::Ok && !chain_->driving();
+            if (lineCell_ >= 0 && quick)
                 watch();
-            if (lineCell_ < 0 && surveying_ && s.status == SampleStatus::Ok) {
+            if (lineCell_ < 0 && surveying_ && quick) {
                 survey_.feed(s.boundary);
                 if (survey_.step(*chain_)) {
                     std::lock_guard lk(m_);

@@ -145,3 +145,112 @@ TEST_F(ChainTest, ReportsMissingTarget)
     sim.setPower(false);
     EXPECT_THROW(chain.detect(), ChainError);
 }
+
+// Driving pins is the one case in which EXTEST is wanted.
+struct ExtestTest : testing::Test {
+    std::shared_ptr<const Bsdl> alpha = load("alpha.bsd"), beta = load("beta.bsd");
+    SimChain sim;
+    Chain chain{sim};
+
+    void SetUp() override
+    {
+        sim.add(alpha).boundary = {1, 0, 1, 1, 0, 0, 1, 0, 1, 1};
+        sim.add(beta).boundary = {0, 1};
+        chain.detect();
+        chain.assign(0, alpha);
+        chain.assign(1, beta);
+    }
+    Bits drive() // takes over what the chip does now
+    {
+        const Sample s = chain.sample();
+        EXPECT_EQ(s.status, SampleStatus::Ok) << s.message;
+        return s.boundary.at(0);
+    }
+};
+
+TEST_F(ExtestTest, TakesOverThePinsWithoutAJump)
+{
+    const Bits now = drive();
+    chain.setDrive(0, now);
+    chain.setMode(0, Mode::Extest);
+    const Sample s = chain.sample();
+    ASSERT_EQ(s.status, SampleStatus::Ok) << s.message;
+    EXPECT_EQ(sim.device(0).instruction, "EXTEST");
+    EXPECT_EQ(sim.device(1).instruction, "SAMPLE");
+    EXPECT_EQ(sim.device(0).preload, now);
+    EXPECT_TRUE(chain.driving());
+}
+
+TEST_F(ExtestTest, DrivesAPin)
+{
+    Bits d = drive();
+    chain.setDrive(0, d);
+    chain.setMode(0, Mode::Extest);
+    d[2] = 1; // D(0) high
+    d[3] = 0; // its driver on
+    chain.setDrive(0, d);
+    chain.sample();
+    const Sample s = chain.sample();
+    ASSERT_EQ(s.status, SampleStatus::Ok) << s.message;
+    EXPECT_EQ(s.boundary[0][1], 1); // seen at the input
+    d[2] = 0;
+    chain.setDrive(0, d);
+    chain.sample();
+    EXPECT_EQ(chain.sample().boundary[0][1], 0);
+}
+
+TEST_F(ExtestTest, NoBurstsWhileDriving)
+{
+    chain.setDrive(0, drive());
+    chain.setMode(0, Mode::Extest);
+    chain.sample();
+    EXPECT_THROW(chain.burst(0, 1, 1000), ChainError);
+    EXPECT_THROW(chain.bursts({1}, 1000), ChainError);
+    EXPECT_EQ(chain.findBurstSpeed(), 0);
+}
+
+TEST_F(ExtestTest, GivesThePinsBack)
+{
+    chain.setDrive(0, drive());
+    chain.setMode(0, Mode::Extest);
+    chain.sample();
+    chain.setMode(0, Mode::Sample);
+    EXPECT_NE(sim.device(0).instruction, "EXTEST"); // at once, not only with the next sample
+    EXPECT_EQ(chain.sample().status, SampleStatus::Ok);
+    EXPECT_EQ(sim.device(0).instruction, "SAMPLE");
+    EXPECT_FALSE(chain.driving());
+
+    chain.setMode(0, Mode::Extest);
+    chain.sample();
+    chain.release();
+    EXPECT_NE(sim.device(0).instruction, "EXTEST");
+    EXPECT_EQ(chain.devices()[0].mode, Mode::Sample);
+}
+
+TEST_F(ExtestTest, NeedsData)
+{
+    EXPECT_THROW(chain.setMode(0, Mode::Extest), ChainError);
+    EXPECT_THROW(chain.setDrive(0, Bits(3, 0)), ChainError);
+    EXPECT_FALSE(sim.extestSeen());
+}
+
+TEST_F(ExtestTest, AnotherFileEndsDriving)
+{
+    chain.setDrive(0, drive());
+    chain.setMode(0, Mode::Extest);
+    chain.sample();
+    chain.assign(0, load("alpha.bsd"));
+    EXPECT_NE(sim.device(0).instruction, "EXTEST");
+    EXPECT_FALSE(chain.driving());
+}
+
+TEST_F(ExtestTest, LeavesADeviceOut)
+{
+    chain.setMode(0, Mode::Bypass);
+    const Sample s = chain.sample();
+    ASSERT_EQ(s.status, SampleStatus::Ok) << s.message;
+    EXPECT_TRUE(s.boundary[0].empty());
+    EXPECT_EQ(s.boundary[1], sim.device(1).boundary);
+    EXPECT_EQ(sim.device(0).instruction, "BYPASS");
+    EXPECT_FALSE(sim.extestSeen());
+}

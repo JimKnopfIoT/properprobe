@@ -58,6 +58,8 @@ void BusLog::record(int job, Survey::Pin scl, Survey::Pin sda, bool atPowerOn, d
         if (!worker_.chain())
             throw ChainError("no chain detected");
         Chain &chain = *worker_.chain();
+        if (chain.driving())
+            throw ChainError(tr("Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen").toStdString());
         const auto answers = [&] { return chain.sample().status == SampleStatus::Ok; };
         const std::vector<size_t> cells{chain.position(scl.device, scl.cell), chain.position(sda.device, sda.cell)};
         constexpr double Window = 0.03;

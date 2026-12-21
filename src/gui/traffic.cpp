@@ -69,19 +69,19 @@ QVariantList scans(const Trace &trace, const std::vector<Device> &chips, const s
         QStringList changed;
         size_t length = 32; // the mark behind the data
         for (const Device &d : chips)
-            length += d.bsdl ? size_t(d.bsdl->boundaryLength) : 1;
+            length += d.bsdl && d.mode != Mode::Bypass ? size_t(d.bsdl->boundaryLength) : 1;
         const bool scan = e.kind == TraceEntry::Dr && e.tdo.size() == length;
         if (scan && before.size() == length) {
             size_t start = 0;
             for (size_t d = 0; d < chips.size(); ++d) {
                 for (const Pin &p : pins) {
-                    if (p.device != int(d))
+                    if (p.device != int(d) || p.cell < 0 || chips[d].mode == Mode::Bypass)
                         continue;
                     const size_t bit = start + size_t(p.cell);
                     if (bit < length && e.tdo[bit] != before[bit])
                         changed << p.name + (e.tdo[bit] ? " ↑" : " ↓");
                 }
-                start += chips[d].bsdl ? size_t(chips[d].bsdl->boundaryLength) : 1;
+                start += chips[d].bsdl && chips[d].mode != Mode::Bypass ? size_t(chips[d].bsdl->boundaryLength) : 1;
             }
         }
         const bool known = scan && before.size() == length;

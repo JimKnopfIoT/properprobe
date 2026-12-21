@@ -9,7 +9,9 @@ Card {
     signal rename(int pin, string name)
     signal bus(var pins)
     accent: Pm5.green
+    property int selected: -1 // pin of the clicked row, for Ctrl+0, Ctrl+1, Ctrl+Z and Ctrl+T
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
+    Connections { target: session.pins; function onModelReset() { root.selected = -1 } }
 
     Text {
         x: 16; y: 12
@@ -50,7 +52,7 @@ Card {
         }
         PmButton {
             implicitHeight: 26; text: qsTr("Bus …")
-            enabled: session.pins.count >= 2 && session.pins.count <= 64
+            enabled: session.pins.usable >= 2 && session.pins.usable <= 64
             hint: qsTr("Alle gefilterten Pins zu einem Hex-Wert zusammenfassen, 2 bis 64 Stück")
             onClicked: root.bus(session.pins.pinIndexes())
         }
@@ -75,12 +77,15 @@ Card {
             required property bool watched
             required property int device
             required property string finding
+            required property bool fixed
+            required property int drivable
             width: ListView.view.width; height: 34; radius: 10
-            color: mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+            color: root.selected === row.pin ? Pm5.alpha(Pm5.green, 0.14) : mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
             MouseArea {
                 id: mouse
                 anchors.fill: parent
                 hoverEnabled: true
+                onClicked: root.selected = row.pin
                 onDoubleClicked: root.rename(row.pin, row.label)
             }
             Column {
@@ -88,12 +93,14 @@ Card {
                 Text {
                     width: parent.width; elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: row.label; color: Pm5.text; font.pixelSize: 12
+                    text: row.label; color: row.fixed ? Pm5.grey : Pm5.text; font.pixelSize: 12
                 }
                 Text {
                     width: parent.width; elide: Text.ElideRight
-                    text: row.finding ? row.finding + "  ·  Pin " + (row.number || "?") : row.device + "  ·  Pin " + (row.number || "?") + "  ·  " + (row.label === row.port ? row.type : row.port)
-                    color: row.finding ? Pm5.violet : Pm5.grey; font.pixelSize: 10
+                    text: row.finding ? row.finding + "  ·  Pin " + (row.number || "?")
+                                      : row.device + "  ·  Pin " + (row.number || "?") + "  ·  " + (row.label === row.port ? row.type : row.port)
+                                        + (row.fixed ? "  ·  " + qsTr("ohne Zelle, nicht sichtbar") : "")
+                    color: row.finding ? Pm5.violet : row.fixed ? Pm5.alpha(Pm5.grey, 0.7) : Pm5.grey; font.pixelSize: 10
                 }
             }
             Row {
@@ -101,9 +108,15 @@ Card {
                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 5
                 ValueChip { value: row.inValue }
-                ValueChip { value: row.outValue; output: true }
+                ValueChip {
+                    id: out
+                    value: row.outValue; output: true; drivable: row.drivable > 0
+                    ToolTip.visible: outHover.hovered && row.drivable > 0; ToolTip.delay: 500; ToolTip.text: qsTr("Pin setzen")
+                    HoverHandler { id: outHover; enabled: row.drivable > 0; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: row.drivable > 0; onTapped: { root.selected = row.pin; root.offerValues(row.pin, row.drivable, out) } }
+                }
                 Repeater {
-                    model: [{ on: row.inWaves, glyph: "∿", tip: qsTr("Kurve"), c: Pm5.green },
+                    model: row.fixed ? [] : [{ on: row.inWaves, glyph: "∿", tip: qsTr("Kurve"), c: Pm5.green },
                             { on: row.watched, glyph: "◉", tip: qsTr("Beobachten"), c: Pm5.orange }]
                     Text {
                         id: toggle
@@ -120,5 +133,17 @@ Card {
                 }
             }
         }
+    }
+    function offerValues(pin, level, item) {
+        values.pin = pin
+        values.options = level > 1 ? ["0", "1", "Z", qsTr("Umschalten")] : ["0", "1", qsTr("Umschalten")]
+        values.popup(item, 0, item.height + 4)
+    }
+    PmMenu {
+        id: values
+        property int pin: -1
+        width: 150
+        accent: Pm5.red
+        onPicked: choice => session.drivePin(pin, ["0", "1", "Z", "toggle"][options.length === 4 ? choice : [0, 1, 3][choice]])
     }
 }

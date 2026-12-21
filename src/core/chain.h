@@ -13,11 +13,20 @@ struct ChainError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// What a device with a BSDL file does while the chain is sampled.
+enum class Mode {
+    Sample, // watch the pins, the chip keeps working
+    Extest, // the boundary register drives the pins
+    Bypass  // leave the device out
+};
+
 // Device 0 is the one nearest to TDO.
 struct Device {
     std::optional<uint32_t> idcode; // empty: the device only offers BYPASS
     int irLength = 0;               // 0: unknown
     std::shared_ptr<const Bsdl> bsdl;
+    Mode mode = Mode::Sample;
+    Bits drive; // shifted into the boundary register in Extest
 };
 
 enum class SampleStatus {
@@ -48,7 +57,8 @@ struct Bursts {
     double step = 0; // seconds between two samples
 };
 
-// Only loads SAMPLE and BYPASS, so the board keeps running undisturbed.
+// Loads SAMPLE and BYPASS, so the board keeps running undisturbed. Only on
+// request a device gets EXTEST and drives its pins.
 class Chain {
 public:
     explicit Chain(Transport &t) : tap_(t) {}
@@ -64,14 +74,25 @@ public:
 
     void assign(size_t device, std::shared_ptr<const Bsdl> bsdl);
     void setIrLength(size_t device, int length);
+    // Extest needs the data from setDrive() and EXTEST in the BSDL file.
+    // Leaving Extest resets the TAPs at once, which gives the pins back.
+    void setMode(size_t device, Mode mode);
+    // Takes effect with the next sample().
+    void setDrive(size_t device, Bits bits);
+    bool driving() const;
+    // Resets the TAPs; devices in Extest go back to Sample.
+    void release();
 
-    // Loads SAMPLE where a BSDL file is assigned and BYPASS elsewhere.
+    // Loads SAMPLE where a BSDL file is assigned and BYPASS elsewhere. Devices
+    // in Extest get their data first and EXTEST after that.
     void arm();
     // Length of the boundary register, empty if it is longer than `longest`.
     // Uses SAMPLE of the assigned BSDL file; the TAPs are reset afterwards.
     std::optional<int> measureBoundary(size_t device, int longest);
     // Takes one snapshot. Never throws ChainError; adapter failures still do.
     Sample sample();
+    // Bursts throw ChainError while a device drives its pins: they would
+    // overwrite its data.
     // Reads a single cell as fast as possible, for `clocks` TCK cycles. The
     // rest of the register is skipped, so cells near TDO are faster.
     Burst burst(size_t device, int cell, int clocks);
@@ -93,6 +114,7 @@ private:
     void resolveIrLengths();
     // Loads SAMPLE into the chosen devices and BYPASS into the others.
     void loadSample(const std::vector<bool> &chosen);
+    Bits scanData() const; // what sample() shifts in, without the mark
 
     Tap tap_;
     std::vector<Device> devices_;

@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <sstream>
 
 using namespace properprobe;
@@ -56,6 +57,8 @@ QString readable(const std::string &s)
         {"target has no supply", QT_TRANSLATE_NOOP("Session", "Das Board hat keine Spannung (VTref am J-Link)")},
         {"no such J-Link", QT_TRANSLATE_NOOP("Session", "Dieser J-Link ist nicht angeschlossen")},
         {"chain changed", QT_TRANSLATE_NOOP("Session", "Die Kette hat sich geändert")},
+        {"pins are driven", QT_TRANSLATE_NOOP("Session", "Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen")},
+        {"the chip does not answer", QT_TRANSLATE_NOOP("Session", "Der Chip antwortet nicht")},
     };
     for (const auto &[start, text] : table)
         if (s.rfind(start, 0) == 0)
@@ -97,6 +100,12 @@ Session::Session(QObject *parent)
 {
     model_.capture = &capture_;
     model_.inWaves = [this](int pin) { return waves_.hasPin(pin); };
+    model_.drivable = [this](int pin) {
+        if (!drivable(pin))
+            return 0;
+        const PinEntry &p = this->pin(pin);
+        return devices_[size_t(p.device)].bsdl->cells[size_t(p.map.outputCell)].controlCell ? 2 : 1;
+    };
     connect(&waves_, &WaveModel::triggersChanged, this, &Session::triggerChanged);
     timer_.setInterval(33);
     connect(&timer_, &QTimer::timeout, this, &Session::tick);
@@ -133,6 +142,8 @@ QVariantList Session::devices() const
                          {"maker", d.idcode ? manufacturer(*d.idcode) : QString()},
                          {"irLength", d.irLength},
                          {"debugPort", d.idcode && isArmDebugPort(*d.idcode)},
+                         {"instruction", !d.bsdl || d.mode == Mode::Bypass ? "BYPASS" : d.mode == Mode::Extest ? "EXTEST" : "SAMPLE"},
+                         {"canExtest", d.bsdl && !d.bsdl->opcode("EXTEST").empty() && !d.bsdl->sampleOpcode().empty()},
                          {"name", d.bsdl ? QString::fromStdString(d.bsdl->entity) : QString()},
                          {"file", QFileInfo(d.file).fileName()},
                          {"warning", d.bsdl && d.idcode && !d.bsdl->idcodes.empty() && !d.bsdl->matchesIdcode(*d.idcode)
@@ -282,7 +293,7 @@ std::vector<Device> Session::chips() const
 {
     std::vector<Device> out;
     for (const DeviceInfo &d : devices_)
-        out.push_back({d.idcode, d.irLength, d.bsdl});
+        out.push_back({d.idcode, d.irLength, d.bsdl, d.mode, d.drive});
     return out;
 }
 
@@ -292,7 +303,8 @@ QVariantList Session::jtagLive()
 {
     std::vector<traffic::Pin> pins;
     for (const PinEntry &p : model_.pins)
-        pins.push_back({p.device, visibleCell(p.map), p.label()});
+        if (!p.fixed())
+            pins.push_back({p.device, visibleCell(p.map), p.label()});
     return traffic::scans(worker_.trace(), chips(), pins);
 }
 
@@ -426,8 +438,6 @@ void Session::rebuildPins()
             continue;
         const std::string scope = "dev" + std::to_string(d);
         for (PinMap &m : buildPinMap(*devices_[d].bsdl, devices_[d].package.toStdString())) {
-            if (!m.observable())
-                continue;
             PinEntry p;
             p.device = int(d);
             p.map = std::move(m);
@@ -605,20 +615,31 @@ void Session::tick()
             continue; // taken before the devices changed
         for (size_t i = 0; i < model_.pins.size(); ++i) {
             PinEntry &p = model_.pins[i];
-            const auto &bsdl = devices_[size_t(p.device)].bsdl;
+            const DeviceInfo &dev = devices_[size_t(p.device)];
+            const auto &bsdl = dev.bsdl;
             const Bits &bits = f.boundary[size_t(p.device)];
+            const auto set = [&](int track, Level l) {
+                capture_.set(track, f.time, l);
+                levels_[size_t(track)] = l;
+            };
+            if (bsdl && bits.empty() && dev.mode == Mode::Bypass && p.known) { // left out: nothing known
+                for (int track : {p.inTrack, p.outTrack})
+                    if (track >= 0)
+                        set(track, Level::Gap);
+                p.known = false;
+                changed[i] = true;
+                continue;
+            }
             if (!bsdl || bits.size() != bsdl->cells.size())
                 continue;
-            const PinState s = decodePin(*bsdl, p.map, bits);
+            PinState s = decodePin(*bsdl, p.map, bits);
+            if (dev.mode == Mode::Extest && dev.drive.size() == bits.size()) // what goes out, not what the core wants
+                s.output = decodePin(*bsdl, p.map, dev.drive).output;
             if (p.known && s == p.state)
                 continue;
             p.state = s;
             p.known = true;
             changed[i] = true;
-            const auto set = [&](int track, Level l) {
-                capture_.set(track, f.time, l);
-                levels_[size_t(track)] = l;
-            };
             if (p.inTrack >= 0)
                 set(p.inTrack, *s.input ? Level::High : Level::Low);
             if (p.outTrack >= 0)
@@ -695,6 +716,8 @@ void Session::assignBsdl(int device, const QUrl &file)
         return;
     if (!demo() && running_) // another file discards the recording
         return setStatus(tr("Zum Wechseln der BSDL-Datei zuerst anhalten"));
+    if (std::any_of(devices_.begin(), devices_.end(), [](const DeviceInfo &d) { return d.mode == Mode::Extest; }))
+        return setStatus(tr("Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen"));
     const QString path = file.toLocalFile();
     try {
         auto b = std::make_shared<Bsdl>(loadBsdl(QFile::encodeName(path).toStdString()));
@@ -706,6 +729,8 @@ void Session::assignBsdl(int device, const QUrl &file)
         d[size_t(device)].file = path;
         d[size_t(device)].package.clear();
         d[size_t(device)].shape = 0;
+        d[size_t(device)].mode = Mode::Sample;
+        d[size_t(device)].drive.clear();
         if (!demo())
             return checkBsdl(device, std::move(d));
         stop();
@@ -822,7 +847,8 @@ std::vector<PackagePin> Session::packagePins(int device) const
     for (const PinMap &m : buildPinMap(*d.bsdl, d.package.toStdString())) {
         const auto it = entries.find(m.port);
         for (const std::string &pin : m.pins)
-            out.push_back({QString::fromStdString(pin), QString::fromStdString(m.port), it == entries.end() ? -1 : it->second});
+            out.push_back({QString::fromStdString(pin), QString::fromStdString(m.port),
+                           it == entries.end() || !m.observable() ? -1 : it->second});
     }
     return out;
 }
@@ -937,7 +963,7 @@ bool Session::addBus(const QString &name, const QList<int> &pins, bool output)
         return false;
     }
     for (int p : pins)
-        if (p < 0 || p >= int(model_.pins.size()))
+        if (p < 0 || p >= int(model_.pins.size()) || pin(p).fixed())
             return false;
     waves_.addBus({-1, output, name.trimmed().isEmpty() ? tr("Bus") : name.trimmed(), {pins.begin(), pins.end()}});
     return true;
@@ -958,7 +984,7 @@ void Session::pinsChanged()
 
 void Session::toggleWatch(int pin)
 {
-    if (pin < 0 || pin >= int(model_.pins.size()))
+    if (pin < 0 || pin >= int(model_.pins.size()) || this->pin(pin).fixed())
         return;
     model_.pins[size_t(pin)].watched = !model_.pins[size_t(pin)].watched;
     model_.touch(pin);
@@ -998,7 +1024,8 @@ std::optional<WaveRow> Session::rowFromJson(const QJsonObject &o) const
         for (const QJsonValue &v : o["pins"].toArray())
             w.pins.push_back(find(v.toString()));
         // With a bit missing the number would be wrong.
-        if (w.pins.size() < 2 || w.pins.size() > MaxBusWidth || std::find(w.pins.begin(), w.pins.end(), -1) != w.pins.end())
+        if (w.pins.size() < 2 || w.pins.size() > MaxBusWidth || std::find(w.pins.begin(), w.pins.end(), -1) != w.pins.end()
+            || std::any_of(w.pins.begin(), w.pins.end(), [&](int p) { return model_.pins[size_t(p)].fixed(); }))
             return {};
         if (const auto p = parseBusPattern(o["match"].toString().toStdString(), int(w.pins.size())))
             w.match = QString::fromStdString(p->text);
@@ -1013,10 +1040,8 @@ std::optional<WaveRow> Session::rowFromJson(const QJsonObject &o) const
     return w;
 }
 
-void Session::saveProject(const QUrl &file)
+QJsonObject Session::projectJson(const QDir &dir) const
 {
-    const QString path = file.toLocalFile();
-    const QDir dir = QFileInfo(path).absoluteDir();
     QJsonArray devices, waves;
     for (const DeviceInfo &d : devices_) {
         QJsonObject o;
@@ -1040,9 +1065,15 @@ void Session::saveProject(const QUrl &file)
     }
     for (const WaveRow &w : waves_.rows)
         waves << rowToJson(w);
-    const QJsonObject o{{"version", 1},       {"adapter", adapterId_}, {"serial", serial_}, {"frequency", frequency_},
-                        {"devices", devices}, {"names", names},        {"watch", watch},    {"waves", waves},
-                        {"triggerBefore", triggerBefore_}, {"triggerAfter", triggerAfter_}};
+    return {{"version", 1},       {"adapter", adapterId_}, {"serial", serial_}, {"frequency", frequency_},
+            {"devices", devices}, {"names", names},        {"watch", watch},    {"waves", waves},
+            {"triggerBefore", triggerBefore_}, {"triggerAfter", triggerAfter_}};
+}
+
+void Session::saveProject(const QUrl &file)
+{
+    const QString path = file.toLocalFile();
+    const QJsonObject o = projectJson(QFileInfo(path).absoluteDir());
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(o).toJson()) < 0 || !f.commit())
         return setStatus(tr("Projekt nicht gespeichert: %1").arg(f.errorString()));
@@ -1130,9 +1161,9 @@ void Session::applyProject()
     setTriggerBefore(o["triggerBefore"].toDouble(1));
     setTriggerAfter(o["triggerAfter"].toDouble(2));
     pinsChanged();
-    projectName_ = info.completeBaseName();
+    projectName_ = o.contains("name") ? o["name"].toString() : info.completeBaseName();
     emit projectChanged();
-    setStatus(problem.isEmpty() ? tr("Projekt geladen") : problem);
+    setStatus(!problem.isEmpty() ? problem : o["rescan"].toBool() ? tr("Kette neu eingelesen") : tr("Projekt geladen"));
 }
 
 void Session::exportVcd(const QUrl &file)
@@ -1146,4 +1177,402 @@ void Session::exportVcd(const QUrl &file)
     if (!f.open(QIODevice::WriteOnly) || f.write(data.data(), qint64(data.size())) < 0 || !f.commit())
         return setStatus(tr("VCD nicht gespeichert: %1").arg(f.errorString()));
     setStatus(tr("VCD gespeichert: %1").arg(QFileInfo(f.fileName()).fileName()));
+}
+
+bool Session::drivable(int i) const
+{
+    if (i < 0 || i >= int(model_.pins.size()))
+        return false;
+    const PinEntry &p = pin(i);
+    const DeviceInfo &d = devices_[size_t(p.device)];
+    return d.mode == Mode::Extest && d.bsdl && p.map.outputCell >= 0 && d.drive.size() == d.bsdl->cells.size();
+}
+
+void Session::setInstruction(int device, const QString &name)
+{
+    if (device < 0 || device >= int(devices_.size()) || busy_ || state_ == "idle")
+        return;
+    const DeviceInfo &d = devices_[size_t(device)];
+    const Mode mode = name == "EXTEST" ? Mode::Extest : name == "BYPASS" ? Mode::Bypass : Mode::Sample;
+    if (!d.bsdl)
+        return setStatus(tr("Zuerst dem Chip eine BSDL-Datei zuordnen"));
+    if (mode == d.mode)
+        return;
+    if (mode == Mode::Extest && d.bsdl->opcode("EXTEST").empty())
+        return setStatus(tr("Die BSDL-Datei von Chip %1 kennt kein EXTEST").arg(device));
+    if (mode == Mode::Extest)
+        watchLine(-1);
+    busy_ = true;
+    emit stateChanged();
+    const size_t cells = d.bsdl->cells.size();
+    worker_.post([=, this] {
+        QString error;
+        Bits drive;
+        std::vector<Bits> now;
+        try {
+            Chain *c = worker_.chain();
+            if (!c || size_t(device) >= c->devices().size())
+                throw ChainError("chain changed");
+            if (mode == Mode::Extest) {
+                if (c->devices()[size_t(device)].mode == Mode::Bypass)
+                    c->setMode(size_t(device), Mode::Sample);
+                // The outputs keep what the chip drives right now.
+                const Sample s = c->sample();
+                if (s.status != SampleStatus::Ok || s.boundary.at(size_t(device)).size() != cells)
+                    throw ChainError(s.message.empty() ? "the chip does not answer" : s.message);
+                drive = s.boundary[size_t(device)];
+                c->setDrive(size_t(device), drive);
+            }
+            c->setMode(size_t(device), mode);
+            if (const Sample s = c->sample(); s.status == SampleStatus::Ok)
+                now = s.boundary;
+            worker_.forgetLast();
+        } catch (const std::exception &e) {
+            error = readable(e.what());
+        }
+        QMetaObject::invokeMethod(this, [=, this] {
+            busy_ = false;
+            emit stateChanged();
+            if (state_ == "idle" || size_t(device) >= devices_.size())
+                return;
+            if (!error.isEmpty())
+                return setStatus(error);
+            DeviceInfo &info = devices_[size_t(device)];
+            info.mode = mode;
+            info.drive = drive;
+            if (mode == Mode::Bypass && !running_)
+                for (PinEntry &p : model_.pins)
+                    if (p.device == device)
+                        p.known = false;
+            if (!running_ && now.size() == devices_.size())
+                for (PinEntry &p : model_.pins) {
+                    const Bits &bits = now[size_t(p.device)];
+                    const DeviceInfo &x = devices_[size_t(p.device)];
+                    if (!x.bsdl || bits.size() != x.bsdl->cells.size())
+                        continue;
+                    p.state = decodePin(*x.bsdl, p.map, bits);
+                    if (x.mode == Mode::Extest)
+                        p.state.output = decodePin(*x.bsdl, p.map, x.drive).output;
+                    p.known = true;
+                }
+            model_.touchAll();
+            waves_.touchAll();
+            waves_.touchDrivable();
+            emit devicesChanged();
+            setStatus(mode == Mode::Extest ? tr("Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, Reset (F8) oder Trennen").arg(device)
+                      : mode == Mode::Bypass ? tr("Chip %1 wird ausgelassen (BYPASS)").arg(device)
+                                             : tr("Chip %1 wird wieder beobachtet (SAMPLE)").arg(device));
+        });
+    });
+}
+
+bool Session::setDriven(int i, char value)
+{
+    if (!drivable(i))
+        return false;
+    const PinEntry &p = pin(i);
+    DeviceInfo &d = devices_[size_t(p.device)];
+    const int out = p.map.outputCell;
+    const Cell &c = d.bsdl->cells[size_t(out)];
+    const int control = c.controlCell ? *c.controlCell : -1;
+    Bits &b = d.drive;
+    const bool on = control < 0 || b[size_t(control)] != c.disableValue;
+    if (value == 't')
+        value = (on ? b[size_t(out)] != 0 : p.state.input.value_or(false)) ? '0' : '1';
+    if (value == 'Z') {
+        if (control < 0)
+            return false;
+        b[size_t(control)] = uint8_t(c.disableValue);
+        return true;
+    }
+    b[size_t(out)] = value == '1';
+    if (control >= 0 && control != out) // with its own cell as control, 1 only lets go
+        b[size_t(control)] = uint8_t(!c.disableValue);
+    return true;
+}
+
+void Session::sendDrive(int device)
+{
+    const Bits bits = devices_[size_t(device)].drive;
+    const bool running = running_;
+    worker_.post([=, this] {
+        Chain *c = worker_.chain();
+        if (!c || size_t(device) >= c->devices().size() || c->devices()[size_t(device)].mode != Mode::Extest)
+            return;
+        std::vector<Bits> now;
+        try {
+            c->setDrive(size_t(device), bits);
+            if (!running) // otherwise the next sample takes it along
+                if (const Sample s = c->sample(); s.status == SampleStatus::Ok)
+                    now = s.boundary;
+        } catch (const std::exception &) {
+            return; // the next sample reports the problem
+        }
+        if (now.empty())
+            return;
+        QMetaObject::invokeMethod(this, [=, this] {
+            if (running_ || now.size() != devices_.size())
+                return;
+            for (PinEntry &p : model_.pins) {
+                const DeviceInfo &x = devices_[size_t(p.device)];
+                const Bits &b = now[size_t(p.device)];
+                if (p.device != device || !x.bsdl || b.size() != x.bsdl->cells.size())
+                    continue;
+                p.state = decodePin(*x.bsdl, p.map, b);
+                if (x.mode == Mode::Extest)
+                    p.state.output = decodePin(*x.bsdl, p.map, x.drive).output;
+                p.known = true;
+            }
+            model_.touchAll();
+            waves_.touchAll();
+        });
+    });
+}
+
+void Session::drivePin(int i, const QString &value)
+{
+    if (i < 0 || i >= int(model_.pins.size()))
+        return;
+    const char v = value == "0" ? '0' : value == "1" ? '1' : value == "Z" ? 'Z' : 't';
+    if (!drivable(i))
+        return setStatus(tr("%1 kann nicht getrieben werden, dazu den Chip auf Treiben (EXTEST) stellen").arg(pin(i).label()));
+    if (!setDriven(i, v))
+        return setStatus(tr("%1 hat keinen abschaltbaren Treiber, Z geht nicht").arg(pin(i).label()));
+    const PinEntry &p = pin(i);
+    sendDrive(p.device);
+    // Pins that share the enable bit are switched on and off with it.
+    const auto &cells = devices_[size_t(p.device)].bsdl->cells;
+    const auto control = cells[size_t(p.map.outputCell)].controlCell;
+    int shared = 0;
+    for (const PinEntry &o : model_.pins)
+        if (&o != &p && o.device == p.device && o.map.outputCell >= 0 && control && *control != p.map.outputCell
+            && cells[size_t(o.map.outputCell)].controlCell == control)
+            ++shared;
+    const QString what = v == 't' ? tr("umgeschaltet") : v == 'Z' ? tr("hochohmig") : tr("auf %1").arg(v);
+    setStatus(shared ? tr("%1 %2  ·  die Freigabe gilt auch für %3 weitere Pins").arg(p.label(), what).arg(shared)
+                     : tr("%1 %2").arg(p.label(), what));
+}
+
+bool Session::driveBus(int row, const QString &value)
+{
+    if (row < 0 || row >= waves_.count())
+        return false;
+    const WaveRow &w = waves_.rows[size_t(row)];
+    const std::vector<int> pins = w.isBus() ? w.pins : std::vector<int>{w.pin};
+    for (int p : pins)
+        if (!drivable(p)) {
+            setStatus(tr("%1 kann nicht getrieben werden, dazu den Chip auf Treiben (EXTEST) stellen").arg(pin(p).label()));
+            return false;
+        }
+    QString text = value.trimmed().toUpper();
+    if (text.startsWith("0X"))
+        text = text.mid(2);
+    std::vector<char> levels;
+    if (text == "Z") {
+        levels.assign(pins.size(), 'Z');
+    } else {
+        const bool short_ = !text.isEmpty() && text.size() <= int((pins.size() + 3) / 4);
+        bool ok = false;
+        const quint64 v = text.toULongLong(&ok, 16);
+        if (!short_ || !ok || (pins.size() < 64 && v >> pins.size())) {
+            setStatus(tr("%1 passt nicht in %2 Bit").arg(value).arg(pins.size()));
+            return false;
+        }
+        for (size_t k = 0; k < pins.size(); ++k) // most significant first
+            levels.push_back((v >> (pins.size() - 1 - k)) & 1 ? '1' : '0');
+    }
+    const auto saved = devices_;
+    for (size_t k = 0; k < pins.size(); ++k)
+        if (!setDriven(pins[k], levels[k])) {
+            devices_ = saved; // all or nothing
+            setStatus(tr("%1 hat keinen abschaltbaren Treiber, Z geht nicht").arg(pin(pins[k]).label()));
+            return false;
+        }
+    std::set<int> devices;
+    for (int p : pins)
+        devices.insert(pin(p).device);
+    for (int d : devices)
+        sendDrive(d);
+    const QString name = w.isBus() ? w.name : pin(w.pin).label();
+    QStringList &h = busHistory_[name];
+    h.removeAll(text);
+    h.prepend(text);
+    while (h.size() > 8)
+        h.removeLast();
+    setStatus(tr("%1 = %2").arg(name, text));
+    return true;
+}
+
+QStringList Session::busHistory(int row) const
+{
+    if (row < 0 || row >= waves_.count())
+        return {};
+    const WaveRow &w = waves_.rows[size_t(row)];
+    const auto it = busHistory_.find(w.isBus() ? w.name : pin(w.pin).label());
+    return it == busHistory_.end() ? QStringList() : it->second;
+}
+
+void Session::driveSafe(int device)
+{
+    if (device < 0 || device >= int(devices_.size()))
+        return;
+    DeviceInfo &d = devices_[size_t(device)];
+    if (d.mode != Mode::Extest || d.drive.size() != d.bsdl->cells.size())
+        return setStatus(tr("Zuerst den Chip auf Treiben (EXTEST) stellen"));
+    int set = 0;
+    for (size_t i = 0; i < d.drive.size(); ++i)
+        if (const char safe = d.bsdl->cells[i].safe; safe == '0' || safe == '1') {
+            d.drive[i] = safe == '1';
+            ++set;
+        }
+    sendDrive(device);
+    setStatus(tr("Chip %1: %2 Zellen auf den sicheren Wert aus der BSDL-Datei gesetzt").arg(device).arg(set));
+}
+
+void Session::driveAllZ(int device)
+{
+    if (device < 0 || device >= int(devices_.size()))
+        return;
+    DeviceInfo &d = devices_[size_t(device)];
+    if (d.mode != Mode::Extest || d.drive.size() != d.bsdl->cells.size())
+        return setStatus(tr("Zuerst den Chip auf Treiben (EXTEST) stellen"));
+    for (const Cell &c : d.bsdl->cells)
+        if (c.controlCell && (c.function == CellFunction::Output3 || c.function == CellFunction::Output2 || c.function == CellFunction::Bidir))
+            d.drive[size_t(*c.controlCell)] = uint8_t(c.disableValue);
+    sendDrive(device);
+    setStatus(tr("Chip %1: alle abschaltbaren Ausgänge hochohmig").arg(device));
+}
+
+void Session::jtagReset()
+{
+    if (state_ == "idle" || busy_)
+        return;
+    worker_.post([this] {
+        try {
+            if (Chain *c = worker_.chain())
+                c->release();
+        } catch (const std::exception &) {
+            // the next sample reports the problem
+        }
+        worker_.forgetLast();
+    });
+    for (DeviceInfo &d : devices_)
+        if (d.mode == Mode::Extest) {
+            d.mode = Mode::Sample;
+            d.drive.clear();
+        }
+    model_.touchAll();
+    waves_.touchDrivable();
+    emit devicesChanged();
+    setStatus(tr("JTAG-Reset: alle Chips arbeiten wieder selbst"));
+}
+
+void Session::rescan()
+{
+    if (state_ == "idle" || busy_)
+        return;
+    QJsonObject o = projectJson(QDir::root());
+    o["path"] = QDir::rootPath() + "rescan.pprobe";
+    o["name"] = projectName_;
+    o["rescan"] = true;
+    const QString id = adapterId_, serial = serial_;
+    const double hz = frequency_;
+    pending_ = o;
+    if (id == "demo")
+        openDemo();
+    else
+        openAdapter(id, serial, hz);
+    if (!busy_)
+        pending_ = {};
+}
+
+QVariantMap Session::deviceDetails(int device) const
+{
+    if (device < 0 || device >= int(devices_.size()))
+        return {};
+    const DeviceInfo &d = devices_[size_t(device)];
+    QVariantMap m = devices()[device].toMap();
+    m["index"] = device;
+    m["path"] = d.file;
+    if (d.idcode) {
+        const uint32_t id = *d.idcode;
+        m["version"] = int(id >> 28);
+        m["part"] = "0x" + QString::number((id >> 12) & 0xffff, 16).rightJustified(4, '0').toUpper();
+        const uint32_t maker = (id >> 1) & 0x7ff;
+        m["makerCode"] = tr("Bank %1, Nummer 0x%2").arg((maker >> 7) + 1).arg(QString::number(maker & 0x7f, 16).rightJustified(2, '0').toUpper());
+    }
+    if (!d.bsdl)
+        return m;
+    const Bsdl &b = *d.bsdl;
+    m["boundaryLength"] = b.boundaryLength;
+    m["irCapture"] = QString::fromStdString(b.irCapture);
+    QStringList instructions, warnings;
+    for (const auto &[name, codes] : b.opcodes) {
+        QStringList c;
+        for (const std::string &code : codes)
+            c << QString::fromStdString(code);
+        instructions << QString::fromStdString(name) + "  " + c.join(", ");
+    }
+    for (const std::string &w : b.warnings)
+        warnings << QString::fromStdString(w);
+    m["instructions"] = instructions;
+    m["warnings"] = warnings;
+    int inputs = 0, outputs = 0, controls = 0, internal = 0;
+    for (const Cell &c : b.cells)
+        switch (c.function) {
+        case CellFunction::Input:
+        case CellFunction::Clock:
+        case CellFunction::ObserveOnly: ++inputs; break;
+        case CellFunction::Output2:
+        case CellFunction::Output3: ++outputs; break;
+        case CellFunction::Bidir: ++inputs; ++outputs; break;
+        case CellFunction::Control:
+        case CellFunction::ControlR: ++controls; break;
+        case CellFunction::Internal: ++internal; break;
+        }
+    m["cells"] = QVariantMap{{"inputs", inputs}, {"outputs", outputs}, {"controls", controls}, {"inner", internal}};
+    int observable = 0, fixed = 0;
+    for (const PinEntry &p : model_.pins)
+        if (p.device == device)
+            ++(p.fixed() ? fixed : observable);
+    m["observable"] = observable;
+    m["fixed"] = fixed;
+    return m;
+}
+
+void Session::zeroChanges(int i)
+{
+    if (i < 0 || i >= int(model_.pins.size()))
+        return;
+    for (int t : {pin(i).inTrack, pin(i).outTrack})
+        if (t >= 0)
+            capture_.resetTransitions(t);
+    model_.touch(i);
+}
+
+void Session::zeroAllChanges()
+{
+    for (int t = 0; t < int(capture_.tracks().size()); ++t)
+        capture_.resetTransitions(t);
+    model_.touchAll();
+}
+
+void Session::saveTrace(const QUrl &file)
+{
+    const QVariantList entries = jtagTrace();
+    QString text = tr("JTAG-Mitschnitt von ProperProbe, älteste Befehle zuerst") + "\n\n";
+    for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
+        const QVariantMap e = it->toMap();
+        text += QString("%1 s  %2  %3×  %4\n").arg(e["time"].toDouble(), 0, 'f', 6).arg(e["kind"].toString())
+                    .arg(e["count"].toULongLong()).arg(e["text"].toString());
+        if (!e["tdi"].toString().isEmpty())
+            text += "    TDI " + e["tdi"].toString() + "\n";
+        if (!e["tdo"].toString().isEmpty())
+            text += "    TDO " + e["tdo"].toString() + "\n";
+    }
+    QSaveFile f(file.toLocalFile());
+    const QByteArray data = text.toUtf8();
+    if (!f.open(QIODevice::WriteOnly) || f.write(data) < 0 || !f.commit())
+        return setStatus(tr("Mitschnitt nicht gespeichert: %1").arg(f.errorString()));
+    setStatus(tr("Mitschnitt gespeichert: %1").arg(QFileInfo(f.fileName()).fileName()));
 }

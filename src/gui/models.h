@@ -24,13 +24,15 @@ struct PinEntry {
     QString key() const { return QString::number(device) + ':' + QString::fromStdString(map.port); }
     properprobe::Level level(bool output) const; // newest value
     QString label() const { return alias.isEmpty() ? QString::fromStdString(map.port) : alias; }
+    // Supply, analog and JTAG pins: listed, but without a cell to read.
+    bool fixed() const { return !map.observable(); }
 };
 
 class PinModel : public QAbstractListModel {
     Q_OBJECT
 public:
     enum Role { PinRole = Qt::UserRole + 1, DeviceRole, LabelRole, PortRole, NumberRole, TypeRole, InRole, OutRole,
-                CountRole, WatchedRole, InWavesRole, FindingRole };
+                CountRole, WatchedRole, InWavesRole, FindingRole, FixedRole, DrivableRole };
     using QAbstractListModel::QAbstractListModel;
     int rowCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : int(pins.size()); }
     QVariant data(const QModelIndex &i, int role) const override;
@@ -42,6 +44,7 @@ public:
     std::vector<PinEntry> pins;
     const properprobe::Capture *capture = nullptr;
     std::function<bool(int)> inWaves;
+    std::function<int(int)> drivable; // 0: no, 1: 0 and 1, 2: also Z
 };
 
 class PinFilter : public QSortFilterProxyModel {
@@ -49,6 +52,7 @@ class PinFilter : public QSortFilterProxyModel {
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY changed)
     Q_PROPERTY(bool activeOnly READ activeOnly WRITE setActiveOnly NOTIFY changed)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(int usable READ usable NOTIFY countChanged) // without fixed pins
 public:
     PinFilter(PinModel *m, bool watchedOnly, QObject *parent);
     QString text() const { return text_; }
@@ -56,6 +60,8 @@ public:
     bool activeOnly() const { return activeOnly_; }
     void setActiveOnly(bool on);
     int count() const { return rowCount(); }
+    int usable() const { return int(pinIndexes().size()); }
+    // Without fixed pins.
     Q_INVOKABLE QList<int> pinIndexes() const;
     // Words separated by OR or |; * is a wildcard.
     static bool matches(const QString &name, const QString &filter);
@@ -85,7 +91,8 @@ class WaveModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 public:
-    enum Role { LabelRole = Qt::UserRole + 1, NumberRole, OutputRole, ValueRole, PinRole, TriggerRole, BitsRole, MatchRole, FindingRole };
+    enum Role { LabelRole = Qt::UserRole + 1, NumberRole, OutputRole, ValueRole, PinRole, TriggerRole, BitsRole, MatchRole, FindingRole,
+                DrivableRole };
     explicit WaveModel(PinModel *pins, QObject *parent);
     int rowCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : int(rows.size()); }
     int count() const { return int(rows.size()); }
@@ -100,6 +107,7 @@ public:
     std::vector<int> tracks(int row) const;
     properprobe::TriggerKind &trigger(int row) const;
     void touchAll();
+    void touchDrivable();
     Q_INVOKABLE void move(int from, int to);
     Q_INVOKABLE void removeRow(int row);
     Q_INVOKABLE void setTrigger(int row, int kind);

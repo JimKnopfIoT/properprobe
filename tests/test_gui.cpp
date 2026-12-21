@@ -615,6 +615,138 @@ private slots:
         QCOMPARE(log.state(), "idle");
     }
 
+    // EXTEST, only after a request: single pins, buses, safe values, reset.
+    void drivesPins()
+    {
+        Session s;
+        s.openDemo();
+        QTRY_COMPARE(s.state(), "running");
+        const auto instruction = [&](int d) { return s.devices()[d].toMap()["instruction"].toString(); };
+        QCOMPARE(instruction(0), "SAMPLE");
+        const int fault = s.findPin("LED_FAULT");
+        QVERIFY(fault >= 0);
+        QCOMPARE(s.pins()->sourceModel()->index(fault, 0).data(PinModel::DrivableRole).toInt(), 0);
+        s.drivePin(fault, "1"); // refused
+        QVERIFY(s.status().contains("EXTEST"));
+
+        s.setInstruction(0, "EXTEST");
+        QTRY_COMPARE(instruction(0), "EXTEST");
+        QCOMPARE(instruction(1), "SAMPLE");
+        QCOMPARE(s.pins()->sourceModel()->index(fault, 0).data(PinModel::DrivableRole).toInt(), 2);
+        s.drivePin(fault, "1");
+        QTRY_COMPARE(s.pin(fault).level(true), properprobe::Level::High);
+        s.drivePin(fault, "Z");
+        QTRY_COMPARE(s.pin(fault).level(true), properprobe::Level::Z);
+        s.drivePin(fault, "toggle");
+        QTRY_VERIFY(s.pin(fault).level(true) != properprobe::Level::Z);
+
+        // Bus of pins that are driven
+        QList<int> en;
+        for (const char *n : {"P3V3_EN", "P2V5_EN", "P1V8_EN", "P1V2_EN"})
+            en << s.findPin(n);
+        QVERIFY(s.addBus("EN", en, true));
+        const int row = s.waves()->count() - 1;
+        QCOMPARE(s.waves()->index(row).data(WaveModel::DrivableRole).toInt(), 2);
+        QVERIFY(!s.driveBus(row, "1F")); // too wide
+        QVERIFY(s.driveBus(row, "A"));
+        QTRY_COMPARE(s.pin(en[0]).level(true), properprobe::Level::High);
+        QTRY_COMPARE(s.pin(en[1]).level(true), properprobe::Level::Low);
+        QTRY_COMPARE(s.pin(en[2]).level(true), properprobe::Level::High);
+        QVERIFY(s.driveBus(row, "Z"));
+        QTRY_COMPARE(s.pin(en[3]).level(true), properprobe::Level::Z);
+        QCOMPARE(s.busHistory(row), QStringList({"Z", "A"}));
+
+        // No quick sampling meanwhile
+        s.watchLine(fault);
+        QTest::qWait(200);
+        QCOMPARE(s.lineReport()["seconds"].toDouble(), 0.0);
+
+        s.driveAllZ(0);
+        QTRY_COMPARE(s.pin(fault).level(true), properprobe::Level::Z);
+        s.jtagReset();
+        QCOMPARE(instruction(0), "SAMPLE");
+        QCOMPARE(s.pins()->sourceModel()->index(fault, 0).data(PinModel::DrivableRole).toInt(), 0);
+        // The chip drives its own values again.
+        QTRY_VERIFY_WITH_TIMEOUT(s.pin(en[3]).level(true) != properprobe::Level::Z, 3000);
+
+        s.setInstruction(1, "BYPASS");
+        QTRY_COMPARE(instruction(1), "BYPASS");
+        const int boot = s.findPin("BOOT_DONE");
+        QTRY_COMPARE(s.pin(boot).level(true), properprobe::Level::Gap);
+        s.setInstruction(1, "SAMPLE");
+        QTRY_VERIFY(s.pin(boot).level(true) != properprobe::Level::Gap);
+        s.closeAdapter();
+    }
+
+    void navigates()
+    {
+        Session s;
+        WaveView view;
+        view.setSize({800, 600});
+        view.setSession(&s);
+        s.openDemo();
+        QTRY_VERIFY_WITH_TIMEOUT(s.endTime() > 3, 8000);
+        s.stop();
+        view.fit();
+
+        // Edges of the clicked row
+        int row = -1;
+        for (int r = 0; r < s.waves()->count(); ++r)
+            if (s.waves()->rows[size_t(r)].pin == s.findPin("P3V3_EN"))
+                row = r;
+        QVERIFY(row >= 0);
+        view.placeCursor(1, WaveView::AxisHeight + row * 34 + 5, false);
+        QCOMPARE(view.row(), row);
+        QVERIFY(view.jumpEdge(true));
+        const double edge = view.cursorA();
+        QCOMPARE(s.capture().at(s.waves()->track(row), edge), properprobe::Level::High);
+        QVERIFY(!view.jumpEdge(true) || view.cursorA() > edge);
+        view.goTo(edge + 0.5);
+        QVERIFY(view.jumpEdge(false));
+        QCOMPARE(view.cursorA(), edge);
+        view.setSpan(0.02);
+        QCOMPARE(view.span(), 0.02);
+        QVERIFY(view.start() < edge && edge < view.start() + 0.02);
+
+        // Change counters
+        const int fan = s.findPin("FAN_TACH");
+        QVERIFY(s.pins()->sourceModel()->index(fan, 0).data(PinModel::CountRole).toULongLong() > 0);
+        s.zeroChanges(fan);
+        QCOMPARE(s.pins()->sourceModel()->index(fan, 0).data(PinModel::CountRole).toULongLong(), 0u);
+
+        // Pins without a cell are listed, but cannot be shown.
+        const int gnd = s.findPin("GND");
+        QVERIFY(gnd >= 0);
+        QVERIFY(s.pin(gnd).fixed());
+        const int waves = s.waves()->count();
+        s.toggleWave(gnd);
+        s.toggleWatch(gnd);
+        QCOMPARE(s.waves()->count(), waves);
+        QVERIFY(!s.pin(gnd).watched);
+        s.pins()->setText("GND");
+        QCOMPARE(s.pins()->count(), 2);
+        QCOMPARE(s.pins()->usable(), 0);
+        s.pins()->setText("");
+
+        const QVariantMap d = s.deviceDetails(0);
+        QCOMPARE(d["name"].toString(), "DEMO_SEQ");
+        QCOMPARE(d["fixed"].toInt(), 1);
+        QVERIFY(d["instructions"].toStringList().join(" ").contains("EXTEST"));
+
+        QTemporaryDir dir;
+        s.saveTrace(QUrl::fromLocalFile(dir.filePath("jtag.txt")));
+        QFile f(dir.filePath("jtag.txt"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readAll().contains("TDO"));
+
+        // Detecting the chain again keeps names and waves.
+        s.rename(fan, "LUEFTER");
+        s.rescan();
+        QTRY_COMPARE(s.status(), "Kette neu eingelesen");
+        QCOMPARE(s.pinLabel(s.findPin("LUEFTER")), "LUEFTER");
+        QCOMPARE(s.waves()->count(), waves);
+    }
+
     // Opening and closing in quick succession must not hang or crash.
     void quickShutdown()
     {

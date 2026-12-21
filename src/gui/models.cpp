@@ -61,6 +61,8 @@ QVariant PinModel::data(const QModelIndex &i, int role) const
     case WatchedRole: return p.watched;
     case InWavesRole: return inWaves && inWaves(i.row());
     case FindingRole: return traffic::name(p.finding);
+    case FixedRole: return p.fixed();
+    case DrivableRole: return drivable ? drivable(i.row()) : 0;
     }
     return {};
 }
@@ -69,7 +71,8 @@ QHash<int, QByteArray> PinModel::roleNames() const
 {
     return {{PinRole, "pin"},       {DeviceRole, "device"}, {LabelRole, "label"}, {PortRole, "port"},
             {NumberRole, "number"}, {TypeRole, "type"},     {InRole, "inValue"},  {OutRole, "outValue"},
-            {CountRole, "changes"}, {WatchedRole, "watched"}, {InWavesRole, "inWaves"}, {FindingRole, "finding"}};
+            {CountRole, "changes"}, {WatchedRole, "watched"}, {InWavesRole, "inWaves"}, {FindingRole, "finding"},
+            {FixedRole, "fixed"}, {DrivableRole, "drivable"}};
 }
 
 void PinModel::reset(std::vector<PinEntry> p)
@@ -118,7 +121,8 @@ QList<int> PinFilter::pinIndexes() const
 {
     QList<int> l;
     for (int i = 0; i < rowCount(); ++i)
-        l << mapToSource(index(i, 0)).row();
+        if (const int row = mapToSource(index(i, 0)).row(); !model_->pins[size_t(row)].fixed())
+            l << row;
     return l;
 }
 
@@ -239,6 +243,12 @@ QVariant WaveModel::data(const QModelIndex &i, int role) const
     if (w.isBus()) {
         switch (role) {
         case FindingRole: return QString();
+        case DrivableRole: {
+            int least = 2;
+            for (int pin : w.pins)
+                least = std::min(least, pins_->drivable ? pins_->drivable(pin) : 0);
+            return least;
+        }
         case LabelRole: return w.name;
         case NumberRole: return pins_->pins[size_t(w.pins.front())].label() + " … " + pins_->pins[size_t(w.pins.back())].label();
         case OutputRole: return w.output;
@@ -256,6 +266,7 @@ QVariant WaveModel::data(const QModelIndex &i, int role) const
     switch (role) {
     case BitsRole: return 0;
     case MatchRole: return QString();
+    case DrivableRole: return w.output && pins_->drivable ? pins_->drivable(w.pin) : 0;
     case FindingRole: return traffic::name(p.finding);
     case LabelRole: return p.label();
     case NumberRole: return pins_->data(pins_->index(w.pin), PinModel::NumberRole);
@@ -273,7 +284,8 @@ QVariant WaveModel::data(const QModelIndex &i, int role) const
 QHash<int, QByteArray> WaveModel::roleNames() const
 {
     return {{LabelRole, "label"}, {NumberRole, "number"}, {OutputRole, "output"}, {ValueRole, "value"},
-            {PinRole, "pin"}, {TriggerRole, "trigger"}, {BitsRole, "bits"}, {MatchRole, "match"}, {FindingRole, "finding"}};
+            {PinRole, "pin"}, {TriggerRole, "trigger"}, {BitsRole, "bits"}, {MatchRole, "match"}, {FindingRole, "finding"},
+            {DrivableRole, "drivable"}};
 }
 
 void WaveModel::setRows(std::vector<WaveRow> r)
@@ -344,6 +356,12 @@ void WaveModel::move(int from, int to)
     rows.erase(rows.begin() + from);
     rows.insert(rows.begin() + to, w);
     endMoveRows();
+}
+
+void WaveModel::touchDrivable()
+{
+    if (count())
+        emit dataChanged(index(0), index(count() - 1), {DrivableRole});
 }
 
 void WaveModel::touchAll()

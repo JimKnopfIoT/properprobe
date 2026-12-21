@@ -35,6 +35,7 @@ public:
 
     int addTrack(std::string scope, std::string name);
     void renameTrack(int track, std::string name) { tracks_.at(size_t(track)).name = std::move(name); }
+    void resetTransitions(int track) { tracks_.at(size_t(track)).transitions = 0; }
     void removeTracks();
     void clear(); // drops the data, keeps the tracks
     // Times must not decrease.

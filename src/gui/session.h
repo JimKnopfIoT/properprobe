@@ -8,6 +8,7 @@
 #include "traffic.h"
 #include "worker.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QSettings>
@@ -129,6 +130,25 @@ public:
     Q_INVOKABLE void loadProject(const QUrl &file);
     Q_INVOKABLE void exportVcd(const QUrl &file);
 
+    // SAMPLE, EXTEST or BYPASS. EXTEST starts with the values the chip drives now.
+    Q_INVOKABLE void setInstruction(int device, const QString &name);
+    // "0", "1", "Z" or "toggle", only for pins of a device in EXTEST.
+    Q_INVOKABLE void drivePin(int pin, const QString &value);
+    // Hex value, or "Z" for all drivers off.
+    Q_INVOKABLE bool driveBus(int row, const QString &value);
+    Q_INVOKABLE QStringList busHistory(int row) const;
+    // Safe values from the BSDL file, or all drivers off.
+    Q_INVOKABLE void driveSafe(int device);
+    Q_INVOKABLE void driveAllZ(int device);
+    // Resets the TAPs, so driven pins are given back to their chips.
+    Q_INVOKABLE void jtagReset();
+    // Detects the chain again and keeps the settings.
+    Q_INVOKABLE void rescan();
+    Q_INVOKABLE QVariantMap deviceDetails(int device) const;
+    Q_INVOKABLE void zeroChanges(int pin);
+    Q_INVOKABLE void zeroAllChanges();
+    Q_INVOKABLE void saveTrace(const QUrl &file);
+
 signals:
     void surveyingChanged();
     void stateChanged();
@@ -151,6 +171,8 @@ private:
         std::shared_ptr<const properprobe::Bsdl> bsdl;
         QString file, package; // empty package: the file's default
         int shape = 0;         // PackageShape
+        properprobe::Mode mode = properprobe::Mode::Sample;
+        properprobe::Bits drive; // in EXTEST
     };
     using Opener = std::function<std::unique_ptr<properprobe::Transport>(Worker &)>;
     std::vector<properprobe::Device> chips() const;
@@ -166,6 +188,12 @@ private:
     void setStatus(const QString &s);
     void updateState(bool live);
     void pinsChanged(); // watch list or names
+    bool drivable(int pin) const;
+    // Sends the data of a device in EXTEST to the chain.
+    void sendDrive(int device);
+    // Changes cells of a device in EXTEST; false if a pin has no driver.
+    bool setDriven(int pin, char value);
+    QJsonObject projectJson(const QDir &base) const;
     std::vector<properprobe::TriggerCondition> triggerConditions() const;
     void setTriggerState(const QString &s, double time = -1);
 
@@ -185,6 +213,7 @@ private:
     PinFilter pinFilter_, watchFilter_;
     WaveModel waves_;
     QJsonObject pending_; // project waiting for its chain
+    std::map<QString, QStringList> busHistory_; // by bus name, newest first
     QTimer timer_;
     QElapsedTimer rateTimer_;
     long rateSamples_ = 0;

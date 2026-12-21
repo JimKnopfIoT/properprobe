@@ -3,6 +3,7 @@
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 // What adapter and chips say to each other.
 Window {
@@ -33,6 +34,7 @@ Window {
         PmButton { text: qsTr("Befehle"); checked: root.commands; accent: Pm5.orange; hint: qsTr("Gleiche Abfragen zusammengefasst"); onClicked: root.commands = true }
         PmButton { text: root.live ? "❚❚" : "▶"; accent: Pm5.blue; hint: root.live ? qsTr("Nur die Anzeige anhalten") : qsTr("Live anzeigen"); onClicked: root.live = !root.live }
         PmButton { text: qsTr("Leeren"); accent: Pm5.orange; onClicked: { session.clearTrace(); root.read() } }
+        PmButton { text: qsTr("Speichern"); accent: Pm5.blue; hint: qsTr("Die zuletzt gesendeten Befehle als Text speichern"); onClicked: saveDialog.open() }
     }
     Text {
         anchors { right: parent.right; rightMargin: 18; verticalCenter: tools.verticalCenter }
@@ -100,4 +102,10 @@ Window {
         }
     }
     Text { anchors.centerIn: list; visible: list.count === 0; text: qsTr("Noch kein JTAG-Verkehr"); color: Pm5.dim; font.pixelSize: 14 }
+    FileDialog {
+        id: saveDialog
+        title: qsTr("JTAG-Mitschnitt speichern")
+        fileMode: FileDialog.SaveFile; defaultSuffix: "txt"; nameFilters: [qsTr("Text (*.txt)")]
+        onAccepted: session.saveTrace(selectedFile)
+    }
 }
