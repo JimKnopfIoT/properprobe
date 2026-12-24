@@ -28,6 +28,9 @@ struct BsdlMatch {
 // The debug port in chips with an ARM core. It has no pins and needs no file.
 inline bool isArmDebugPort(uint32_t idcode) { return (idcode & 0xfff) == 0x477; }
 
+// The name behind the JEDEC number in an IDCODE, empty if it is not a common one.
+const char *manufacturer(uint32_t idcode);
+
 std::vector<BsdlMatch> matchBsdl(Chain &chain, const std::vector<BsdlList> &files);
 
 } // namespace properprobe

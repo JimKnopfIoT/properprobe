@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     const QCommandLineOption arm("arm", QCoreApplication::translate("main", "Wartet nach dem Verbinden sofort auf den Trigger."));
     const QCommandLineOption chip("chip", QCoreApplication::translate("main", "Zeigt das Gehäuse dieses Chips, der erste ist 0."), "number");
     const QCommandLineOption lang("language", QCoreApplication::translate("main", "Sprache der Oberfläche, nur für diesen Start: de oder en."), "code");
-    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c, danger, device, extest, chips oder den Namen eines Pins."), "window");
+    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c, danger, pins, firmware, device, extest, chips oder den Namen eines Pins."), "window");
     args.addOptions({demo, arm, chip, open, shot, delay, lang});
     args.process(app);
     if (args.isSet(lang) && !Language::known(args.value(lang))) {
@@ -86,11 +86,11 @@ int main(int argc, char **argv)
     QObject *root = engine.rootObjects().first();
     const QString extra = args.value(open);
     // Windows of their own, and dialogs inside the main window.
-    const QStringList windows{"jtag", "query", "i2c", "danger"}, dialogs{"device", "extest", "chips"};
+    const QStringList windows{"jtag", "query", "i2c", "danger", "firmware", "pins", "pins-swd", "pins-bypass", "pins-uart", "pins-terminal"}, dialogs{"device", "extest", "chips"};
     QTimer wait; // until the chain and its pins are known
     QObject::connect(&wait, &QTimer::timeout, &app, [&, root] {
         const int pin = session.findPin(extra);
-        if (windows.contains(extra) || dialogs.contains(extra) ? session.state() != "idle" && !session.busy() : pin >= 0) {
+        if (windows.contains(extra) || dialogs.contains(extra) ? (extra.startsWith("pins") || extra == "firmware" || session.state() != "idle") && !session.busy() : pin >= 0) {
             wait.stop();
             if (dialogs.contains(extra))
                 QMetaObject::invokeMethod(root, "openDialog", QVariant(extra));
@@ -100,6 +100,10 @@ int main(int argc, char **argv)
                 QMetaObject::invokeMethod(root, "openBus");
             else if (extra == "danger")
                 QMetaObject::invokeMethod(root, "openDanger");
+            else if (extra.startsWith("pins"))
+                QMetaObject::invokeMethod(root, "openPins", Q_ARG(QVariant, extra.mid(5)));
+            else if (extra == "firmware")
+                QMetaObject::invokeMethod(root, "openFirmware");
             else if (extra == "query")
                 QMetaObject::invokeMethod(root, "openQuery");
             else
@@ -110,7 +114,7 @@ int main(int argc, char **argv)
         wait.start(100);
     if (args.isSet(shot)) {
         auto *window = qobject_cast<QQuickWindow *>(root);
-        if (!extra.isEmpty() && !dialogs.contains(extra))
+        if (!extra.isEmpty() && !dialogs.contains(extra) && !extra.startsWith("pins") && extra != "firmware")
             window = root->findChild<QQuickWindow *>(windows.contains(extra) ? extra : QString("line"));
         QTimer::singleShot(int(args.value(delay).toDouble() * 1000), &app, [&app, window, file = args.value(shot)] {
             app.exit(window && window->grabWindow().save(file) ? 0 : 1);

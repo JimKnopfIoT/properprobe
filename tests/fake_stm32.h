@@ -114,6 +114,8 @@ private:
                 memory[tar] = 0x10000u | debug | halted << 1 | halted << 17 | lockup << 19 | wasReset << 25;
                 wasReset = false;
             }
+            if (tar == 0xe000ed08)
+                memory[tar] = vectors;
             if ((flash && !locked) || ram || memory.count(tar))
                 result = memory.count(tar) ? memory[tar] : tar ^ 0x5555;
             else

@@ -805,7 +805,10 @@ private slots:
         QVERIFY(!d.busy());
         inWorker([&] { QCOMPARE(chip->writesToMemory, 0); });
 
+        QCOMPARE(d.state(), "unknown");
         d.setUnlocked(true);
+        QTRY_COMPARE(d.state(), "off");
+        inWorker([&] { QCOMPARE(chip->writesToMemory, 0); }); // only looked
         d.halt();
         QTRY_COMPARE(d.state(), "halted");
         QCOMPARE(d.registers().size(), 17);
@@ -860,9 +863,201 @@ private slots:
         inWorker([&] { chip->after = &after; });
         worker.post([&] { worker.close(); });
         d.disconnected();
-        QCOMPARE(d.state(), "off");
+        QCOMPARE(d.state(), "unknown");
         QVERIFY(!d.unlocked());
         QTRY_COMPARE(after.load(), 0);
+
+        // After connecting again, what runs is found out by unlocking.
+        const auto unlockWith = [&](std::function<void()> prepare) {
+            worker.post([&] { worker.close(); });
+            d.disconnected();
+            connectChip();
+            inWorker(prepare);
+            d.setUnlocked(true);
+            QTRY_VERIFY(!d.busy());
+        };
+        const auto program = [&](uint32_t entry) { return [&, entry] { chip->vectors = 0x20000000; chip->memory[0x20000004] = entry; }; };
+        unlockWith(program(0x20000009));
+        QCOMPARE(d.state(), "ram");
+        QVERIFY(d.active());
+        QTest::qWait(1200); // still so after a look at the chip
+        QCOMPARE(d.state(), "ram");
+        inWorker([&] { QVERIFY(!chip->halted); QCOMPARE(chip->resets, 0); });
+        inWorker([&] { chip->reset(); });
+        QTRY_COMPARE(d.state(), "off");
+        unlockWith(program(0x08000101)); // only its table is in RAM
+        QCOMPARE(d.state(), "off");
+        unlockWith([&] { chip->debug = chip->halted = true; });
+        QCOMPARE(d.state(), "halted");
+        QCOMPARE(d.registers().size(), 17);
+        unlockWith([&] { chip->locked = true; chip->memory[0x4002201c] = 0x03fffffe; });
+        QCOMPARE(d.state(), "unknown");
+        QVERIFY(d.message().contains("RDP"));
+        QVERIFY(!d.active());
+    }
+
+    void firmwareUpdate()
+    {
+        FirmwareUpdate u;
+        QTemporaryDir dir;
+        const auto file = [&](const QByteArray &b) {
+            QFile f(dir.filePath("f.bin"));
+            if (f.open(QIODevice::WriteOnly))
+                f.write(b);
+            f.close();
+            u.openFile(QUrl::fromLocalFile(f.fileName()));
+        };
+        const QVariantMap device{{"kind", "jtagulator"}, {"port", "x"}, {"serial", ""}}, husky{{"kind", "husky"}};
+        int written = 0;
+        std::exception_ptr fault;
+        u.setWriter([&](const QVariantMap &d, const FirmwareFile &f, const FirmwareProgress &p, bool trialOnly) {
+            ++written;
+            QCOMPARE(trialOnly, u.trial());
+            p(FirmwareStep::Write, 0.5);
+            if (fault)
+                std::rethrow_exception(fault);
+            QCOMPARE(d["port"].toString(), "x");
+            QCOMPARE(f.version, "9.9");
+        });
+        file("nothing");
+        QVERIFY(u.fileKind().isEmpty());
+        QVERIFY(!u.fileInfo().isEmpty());
+        u.start(device);
+        QVERIFY(!u.busy());
+
+        QByteArray b("JTAGulator FW 9.9\r\n");
+        b.resize(32768, 0);
+        uint8_t sum = 0;
+        for (const char c : b)
+            sum = uint8_t(sum + uint8_t(c));
+        b[32767] = char(-sum);
+        file(b);
+        QCOMPARE(u.fileKind(), "jtagulator");
+        QVERIFY(u.fileInfo().contains("9.9"));
+        u.start(husky); // the file is for another device
+        QVERIFY(!u.busy());
+        u.start(device);
+        QVERIFY(u.busy());
+        u.start(device); // ignored
+        QTRY_VERIFY(!u.busy());
+        QCOMPARE(written, 1);
+        QVERIFY(u.done());
+        QVERIFY(u.message().isEmpty());
+        QVERIFY(!u.trial());
+        u.start(device, true);
+        QTRY_VERIFY(!u.busy());
+        QVERIFY(u.done() && u.trial());
+        QCOMPARE(written, 2);
+        fault = std::make_exception_ptr(FirmwareError(FirmwareError::Kind::TrialFailed, "x"));
+        u.start(device);
+        QTRY_VERIFY(!u.busy());
+        QVERIFY(!u.done());
+        QVERIFY(u.message().contains("RAM"));
+    }
+
+    void pinSearch()
+    {
+        PinSearch p;
+        int noise = 0;
+        bool silent = false;
+        std::vector<uint32_t> ids{0x3ba00477, 0x16410041};
+        p.setOpener([&](const QString &) {
+            auto s = std::make_unique<SimJtagulator>();
+            s->noise = noise;
+            s->silent = silent;
+            s->ids = ids;
+            return s;
+        });
+        QVERIFY(p.ports().size() >= 1);
+        const auto run = [&](int last) {
+            p.start("x", 3.3, 0, last);
+            QVERIFY(p.busy());
+            p.start("x", 3.3, 0, last); // ignored
+            QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 20000);
+        };
+        run(23);
+        QVERIFY(p.done());
+        QCOMPARE(p.firmware(), "1.12");
+        QCOMPARE(p.results().size(), 1);
+        QVariantMap r = p.results()[0].toMap();
+        QCOMPARE(r["tdi"].toInt(), 2);
+        QCOMPARE(r["tdo"].toInt(), 9);
+        QCOMPARE(r["tck"].toInt(), 6);
+        QCOMPARE(r["tms"].toInt(), 13);
+        QVERIFY(r["reliable"].toBool());
+        QCOMPARE(r["ids"].toList()[1].toMap()["id"].toString(), "0x16410041");
+        QCOMPARE(r["ids"].toList()[1].toMap()["text"].toString(), "STMicroelectronics");
+
+        noise = 3;
+        run(23);
+        QCOMPARE(p.results().size(), 1);
+        r = p.results()[0].toMap();
+        QVERIFY(!r["reliable"].toBool());
+        QCOMPARE(r["ids"].toList()[0].toMap()["id"].toString(), "0x3BA00477");
+        QVERIFY(r["ids"].toList()[0].toMap()["votes"].toInt() < 10);
+
+        run(5); // not on these channels
+        QVERIFY(p.done());
+        QVERIFY(p.results().isEmpty());
+
+        p.start("x", 3.3, 0, 23);
+        p.cancel();
+        QTRY_VERIFY(!p.busy());
+        QVERIFY(!p.done());
+        QCOMPARE(p.message(), "Suche abgebrochen");
+
+        noise = 0;
+        const auto other = [&](const QString &kind) {
+            p.start("x", 3.3, 0, 13, kind);
+            QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 20000);
+            QVERIFY(p.done());
+            QCOMPARE(p.kind(), kind);
+            QCOMPARE(p.results().size(), 1);
+        };
+        other("bypass");
+        QCOMPARE(p.results()[0].toMap()["tdi"].toInt(), 2);
+        QCOMPARE(p.results()[0].toMap()["ids"].toList().size(), 2);
+        ids.clear();
+        other("bypass");
+        r = p.results()[0].toMap();
+        QCOMPARE(r["chips"].toInt(), 1);
+        QCOMPARE(r["passed"].toInt(), 10);
+        QVERIFY(r["reliable"].toBool());
+        other("swd");
+        r = p.results()[0].toMap();
+        QCOMPARE(r["swclk"].toInt(), 6);
+        QCOMPARE(r["swdio"].toInt(), 13);
+        QVERIFY(r["reliable"].toBool());
+        QCOMPARE(r["ids"].toList()[0].toMap()["text"].toString(), "ARM-Debug-Anschluss");
+
+        p.start("x", 3.3, 16, 19, "uart");
+        QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 30000);
+        QCOMPARE(p.results().size(), 1);
+        r = p.results()[0].toMap();
+        QCOMPARE(r["txd"].toInt(), 16);
+        QCOMPARE(r["rxd"].toInt(), 19);
+        QCOMPARE(r["baud"].toInt(), 115200);
+        QVERIFY(r["sample"].toString().contains("uptime"));
+        QVERIFY(r["reliable"].toBool());
+        QString heard;
+        connect(&p, &PinSearch::received, this, [&](const QString &t) { heard += t; });
+        p.openTerminal(7); // there is none
+        QVERIFY(!p.busy());
+        p.openTerminal(0);
+        QTRY_VERIFY(p.terminal());
+        p.send("abc\r");
+        QTRY_VERIFY(heard.contains("abc\nlogin: "));
+        p.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 10000);
+        QVERIFY(!p.terminal());
+        QVERIFY(p.done()); // the result stays
+        QCOMPARE(p.results().size(), 1);
+        QVERIFY(p.message().isEmpty());
+
+        silent = true;
+        run(23);
+        QVERIFY(!p.done());
+        QVERIFY(p.message().contains("JTAGulator"));
     }
 
     // The windows must hear of the chip once its file has settled the lengths.

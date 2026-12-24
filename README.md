@@ -8,13 +8,15 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
 ![Waveforms of a board starting up](media/waveforms.jpg)
 
 > **Early version.** Tested on real hardware with a J-Link, an Olimex
-> ARM-USB-TINY-H, a ChipWhisperer Husky and an STM32F1. Other FTDI based
-> adapters are untested.
+> ARM-USB-TINY-H, a ChipWhisperer Husky, a JTAGulator and an STM32F1. Other FTDI
+> based adapters are untested.
 
 ## Features
 
 - Detects the JTAG chain and finds matching BSDL files by IDCODE and by the
   length of the boundary register, measured on the chip
+- Finds the JTAG, SWD or UART pins of an unknown board with a JTAGulator,
+  works with them or tells how to connect a faster adapter to them (see below)
 - Samples a single line much faster with a J-Link or an FT2232H adapter and shows
   its clock rate, pulse lengths or UART data (UART only tested with simulated signals)
 - Recognises by itself what moving pins carry and writes it behind them: clock
@@ -116,6 +118,78 @@ its RAM lets the pin PA5 blink:
   </tr>
 </table>
 
+## JTAGulator: unknown boards
+
+A JTAGulator appears on the start page like the other adapters. Its page finds
+out which of the 24 channels are connected to what. Set the signal level of the
+board, connect the grounds and leave VADJ open; except for listening to UART,
+the search puts signals on all chosen channels. *Simulation* shows it without
+hardware. It works with the original firmware 1.12.
+
+- **JTAG**: finds TCK, TMS, TDO and TDI in about a minute for all channels, reads
+  the IDCODEs ten times and shows how often the answer was the same.
+- **JTAG without IDCODE**: also finds chips that have none, by sending data
+  through the chain. It tries every combination of four channels, which takes
+  about a minute for 8 channels, 9 minutes for 12 and more than 3 hours for 24.
+- **UART**: listens until the board sends something, then tries out on which
+  channel it answers to the return key. *Open terminal* talks to it, with up to
+  307200 baud. Many boards only send something when they are switched on.
+- **SWD**: looks for SWCLK and SWDIO; ProperProbe itself only works with JTAG.
+  Search for JTAG first: chips that have both switch to SWD and do not answer to
+  JTAG until the board was switched off and on. With a JTAGulator of revision B,
+  SWD was not found on an STM32F103RB, only in the simulation. The firmware
+  itself warns that its input circuit does not suit many SWD chips.
+
+*Connect with the JTAGulator* then shows the chips and pins as with any other
+adapter, without moving a wire. That gives about 20 samples per second. For more,
+a drawing shows which wire goes to which pin of an Olimex, a J-Link or a
+ChipWhisperer Husky.
+
+**The wiring decides how well this works.** If nothing is found, or the readings
+differ or are wrong, the clock is probably disturbed by TDO:
+
+- Use short single wires, not a ribbon cable, and keep TCK away from TDO.
+- Plug them in far apart. On an STM32F103RB, TDI on channel 0, TCK on 7, TMS on
+  11 and TDO on 22 gave the right IDCODEs every time, while channels 0 to 3 with
+  longer wires gave wrong ones.
+- Up to hardware revision B the JTAGulator has 1 kΩ in every line, which makes it
+  sensitive to this. Its makers
+  [describe](https://github.com/grandideastudio/jtagulator/wiki/Hardware-Modifications)
+  how to replace the resistor arrays R11, R12 and R13 with three of 10 Ω, Bourns
+  [4816P-1-100LF](https://www.digikey.com/en/products/detail/bourns-inc/4816P-1-100LF/2566200)
+  ([data sheet](https://www.bourns.com/docs/Product-Datasheets/4800P.pdf)). This
+  weakens the protection against too high voltages, is at your own risk, and has
+  not been tried with ProperProbe yet.
+
+While it is used as an adapter, the JTAGulator is in its OpenOCD mode. If
+ProperProbe is killed then, the device stays in that mode; the next search ends it.
+
+Tested on an STM32F103RB with a JTAGulator of revision B: finding JTAG and UART,
+recording, and loading a program into the RAM of the chip.
+
+<img src="media/pin-search.jpg" alt="Pins found on an STM32F103RB" width="80%">
+
+## New firmware for a JTAGulator or Husky
+
+*Firmware …* on the start page updates the adapter itself. ProperProbe
+recognises from the file which device it is for and refuses damaged files and
+those for other ChipWhisperers.
+
+- **JTAGulator**: `JTAGulator.eeprom` from
+  [its repository](https://github.com/grandideastudio/jtagulator). *Only test in
+  RAM* shows whether the file runs and changes nothing permanently. Writing
+  permanently does the same test first, and stops if it fails.
+- **ChipWhisperer Husky**: `mcufw.bin` from the ChipWhisperer software, folder
+  `hardware/firmware/cwhusky`. It erases its old firmware first, so there is no
+  test in RAM. If something fails, it stays in its boot loader and the update
+  can be repeated. This needs the kernel driver `cdc_acm`.
+
+The old firmware cannot be read out before. The boot loaders of both devices are
+fixed in their chips and are not touched.
+
+Tested on a JTAGulator of revision B, which takes about half a minute, and on a
+Husky, which takes a few seconds.
+
 ## Queries to an STM32F1
 
 The window *Queries* reads the option bytes through the ARM debug port. It
@@ -131,6 +205,10 @@ Everything that changes the connected device is marked: a red and black
 stripe, and buttons filled in red with a warning sign. The window *Intervene*
 collects these functions. They stay locked until you confirm the warning, and
 are locked again after disconnecting.
+
+Unlocking also reads from the chip whether its original program is running or
+one in RAM, as such a program goes on when you disconnect. A program in RAM that
+moves its vector table to the flash is not recognised.
 
 For an STM32F1 it can halt the processor, show its registers, resume it, and
 load a program (`.elf`, `.hex`, `.bin`) into RAM and start it, without writing
@@ -196,8 +274,21 @@ numbers and can be changed by hand. Rectangular packages are drawn as squares.
 
 ## Adapters
 
-SEGGER J-Link, and FTDI based adapters in MPSSE mode: Olimex ARM-USB-TINY(-H) and ARM-USB-OCD(-H),
-TUMPA, ChipWhisperer Husky, and FT2232D/H boards.
+SEGGER J-Link, JTAGulator, and FTDI based adapters in MPSSE mode: Olimex
+ARM-USB-TINY(-H) and ARM-USB-OCD(-H), TUMPA, ChipWhisperer Husky, and FT2232D/H
+boards.
+
+How often they read all pins, measured with an STM32F1:
+
+| Adapter | Samples per second | JTAG clock | I²C recording |
+|---|---|---|---|
+| Olimex ARM-USB-TINY-H | about 3300 to 3500 | 6 to 15 MHz | up to about 100 kHz |
+| ChipWhisperer Husky | about 700 | fixed, about 500 kHz | too slow |
+| JTAGulator | about 21 | set by its firmware | too slow |
+| SEGGER J-Link | not measured | adjustable | up to about 10 kHz |
+
+The Olimex was measured on another board than the other two, so the numbers only
+show the order of magnitude. Longer chains are slower.
 
 A ChipWhisperer Husky has to be switched to MPSSE mode after each connection,
 with its own Python software: `scope.enable_MPSSE(husky_userio="jtag")`. The
@@ -262,6 +353,8 @@ There is also a command line tool:
 
     build/properprobe-cli list
     build/properprobe-cli detect
+    build/properprobe-cli pins --volts 3.3   # with a JTAGulator
+    build/properprobe-cli firmware FILE [--trial | --write]   # for a JTAGulator or Husky itself
     build/properprobe-cli sample --bsdl 0=chip.bsd --count 100
 
 ## License

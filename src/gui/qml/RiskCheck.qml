@@ -14,5 +14,5 @@ CheckBox {
         border.color: Pm5.red
         Text { anchors.centerIn: parent; visible: box.checked; text: "✓"; color: Pm5.red; font.pixelSize: 14; font.bold: true }
     }
-    contentItem: Text { leftPadding: box.indicator.width + 10; text: box.text; color: Pm5.text; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
+    contentItem: Text { leftPadding: box.indicator.width + 10; text: box.text; color: Pm5.text; font.pixelSize: 13; wrapMode: Text.WordWrap; verticalAlignment: Text.AlignVCenter }
 }

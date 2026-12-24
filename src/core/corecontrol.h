@@ -43,6 +43,14 @@ private:
     void reset(bool halt);
 };
 
+// What the processor of an STM32F1 is doing, found out by reading only.
+struct Running {
+    bool fromRam = false; // the vector table in use belongs to a program in RAM
+    bool halted = false;
+    bool lockup = false;
+};
+Running whatRuns(Chain &chain, size_t device);
+
 // Writes the program to RAM, compares it and starts it. If something goes
 // wrong, the program in flash starts again. Refuses chips with read protection,
 // as those need a power cycle to get back. Throws DebugError, ImageError,

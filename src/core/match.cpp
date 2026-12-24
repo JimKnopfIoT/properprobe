@@ -53,4 +53,17 @@ std::vector<BsdlMatch> matchBsdl(Chain &chain, const std::vector<BsdlList> &file
     return out;
 }
 
+const char *manufacturer(uint32_t idcode)
+{
+    switch ((idcode >> 1) & 0x7ff) { // JEDEC JEP106
+    case 0x017: return "Texas Instruments";
+    case 0x020: return "STMicroelectronics";
+    case 0x021: return "Lattice";
+    case 0x049: return "Xilinx / AMD";
+    case 0x06e: return "Altera / Intel";
+    case 0x23b: return "ARM";
+    }
+    return "";
+}
+
 } // namespace properprobe

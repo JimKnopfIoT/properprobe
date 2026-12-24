@@ -28,19 +28,6 @@ namespace {
 
 QString hex(uint32_t v) { return "0x" + QString::number(v, 16).rightJustified(8, '0').toUpper(); }
 
-QString manufacturer(uint32_t idcode)
-{
-    switch ((idcode >> 1) & 0x7ff) { // JEDEC JEP106
-    case 0x017: return "Texas Instruments";
-    case 0x020: return "STMicroelectronics";
-    case 0x021: return "Lattice";
-    case 0x049: return "Xilinx / AMD";
-    case 0x06e: return "Altera / Intel";
-    case 0x23b: return "ARM";
-    }
-    return {};
-}
-
 // The core reports in plain English; gives a clearer text in the chosen language.
 QString readable(const std::string &s)
 {
@@ -140,7 +127,7 @@ QVariantList Session::devices() const
         l << QVariantMap{{"packages", packages}, {"shape", d.shape},
                          {"package", d.bsdl ? QString::fromStdString(choosePackage(*d.bsdl, d.package.toStdString())) : QString()},
                          {"idcode", d.idcode ? hex(*d.idcode) : tr("ohne IDCODE")},
-                         {"maker", d.idcode ? manufacturer(*d.idcode) : QString()},
+                         {"maker", d.idcode ? QString(manufacturer(*d.idcode)) : QString()},
                          {"irLength", d.irLength},
                          {"debugPort", d.idcode && isArmDebugPort(*d.idcode)},
                          {"instruction", !d.bsdl || d.mode == Mode::Bypass ? "BYPASS" : d.mode == Mode::Extest ? "EXTEST" : "SAMPLE"},

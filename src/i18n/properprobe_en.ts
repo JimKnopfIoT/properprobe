@@ -219,6 +219,10 @@ driven pins are released (F8)</translation>
         <translation>Original program</translation>
     </message>
     <message>
+        <source>Nicht geprüft</source>
+        <translation>Not checked</translation>
+    </message>
+    <message>
         <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
         <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
     </message>
@@ -282,8 +286,8 @@ driven pins are released (F8)</translation>
         <translation>Everything here interferes with the running device. While its program stands still, nothing controls temperature, speed or voltage. &lt;b&gt;Disconnect heaters, motors, power supplies and the like first.&lt;/b&gt;</translation>
     </message>
     <message>
-        <source>Bei einem STM32F1 mit aktivem Ausleseschutz (RDP) kann schon der erste Zugriff sein Programm bis zum Aus- und Einschalten hängen lassen.</source>
-        <translation>On an STM32F1 with active read protection (RDP), the first access alone can hang its program until it is switched off and on.</translation>
+        <source>Bei einem STM32F1 mit aktivem Ausleseschutz (RDP) kann schon der erste Zugriff, also auch das Freigeben, sein Programm bis zum Aus- und Einschalten hängen lassen.</source>
+        <translation>On an STM32F1 with active read protection (RDP), the first access alone, and so unlocking too, can hang its program until it is switched off and on.</translation>
     </message>
     <message>
         <source>Rot gefüllte Knöpfe mit Warnzeichen verändern etwas am Gerät. In den Flash schreibt ProperProbe nicht.</source>
@@ -431,6 +435,210 @@ driven pins are released (F8)</translation>
     <message>
         <source>Schließen</source>
         <translation>Close</translation>
+    </message>
+</context>
+<context>
+    <name>FirmwarePage</name>
+    <message>
+        <source>Probelauf im RAM</source>
+        <translation>Trial in RAM</translation>
+    </message>
+    <message>
+        <source>Löschen</source>
+        <translation>Erasing</translation>
+    </message>
+    <message>
+        <source>Schreiben</source>
+        <translation>Writing</translation>
+    </message>
+    <message>
+        <source>Vergleichen</source>
+        <translation>Comparing</translation>
+    </message>
+    <message>
+        <source>Neustart</source>
+        <translation>Restarting</translation>
+    </message>
+    <message>
+        <source>Firmware wählen</source>
+        <translation>Choose firmware</translation>
+    </message>
+    <message>
+        <source>Firmware (*.eeprom *.bin)</source>
+        <translation>Firmware (*.eeprom *.bin)</translation>
+    </message>
+    <message>
+        <source>Alle Dateien (*)</source>
+        <translation>All files (*)</translation>
+    </message>
+    <message>
+        <source>NICHT ABZIEHEN</source>
+        <translation>DO NOT UNPLUG</translation>
+    </message>
+    <message>
+        <source>FERTIG</source>
+        <translation>DONE</translation>
+    </message>
+    <message>
+        <source>Neue Firmware für JTAGulator oder Husky</source>
+        <translation>New firmware for a JTAGulator or Husky</translation>
+    </message>
+    <message>
+        <source>Zurück</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Die Datei läuft. Dauerhaft geschrieben wurde nichts, nach dem nächsten Neustart läuft wieder die alte Firmware.</source>
+        <translation>The file runs. Nothing was written permanently, after the next restart the old firmware is back.</translation>
+    </message>
+    <message>
+        <source>Die neue Firmware ist geschrieben und geprüft, das Gerät läuft wieder.</source>
+        <translation>The new firmware is written and checked, the device is running again.</translation>
+    </message>
+    <message>
+        <source>1. Gerät</source>
+        <translation>1. Device</translation>
+    </message>
+    <message>
+        <source>Geräte neu suchen</source>
+        <translation>Search again</translation>
+    </message>
+    <message>
+        <source>Kein JTAGulator und kein Husky angeschlossen.</source>
+        <translation>No JTAGulator and no Husky connected.</translation>
+    </message>
+    <message>
+        <source>So melden sich auch andere Geräte mit einem Atmel-Chip, zum Beispiel ein Arduino Due. Nur fortfahren, wenn das wirklich der Husky ist.</source>
+        <translation>Other devices with an Atmel chip look the same, for example an Arduino Due. Only go on if this really is the Husky.</translation>
+    </message>
+    <message>
+        <source>2. Datei</source>
+        <translation>2. File</translation>
+    </message>
+    <message>
+        <source>Die Datei passt nicht zum gewählten Gerät.</source>
+        <translation>The file does not match the chosen device.</translation>
+    </message>
+    <message>
+        <source>Datei wählen …</source>
+        <translation>Choose file …</translation>
+    </message>
+    <message>
+        <source>JTAGulator: Datei JTAGulator.eeprom von %1. Husky: Datei mcufw.bin aus der ChipWhisperer-Software, Ordner hardware/firmware/cwhusky, siehe %2.</source>
+        <translation>JTAGulator: the file JTAGulator.eeprom from %1. Husky: the file mcufw.bin of the ChipWhisperer software, folder hardware/firmware/cwhusky, see %2.</translation>
+    </message>
+    <message>
+        <source>3. Laden</source>
+        <translation>3. Load</translation>
+    </message>
+    <message>
+        <source>Nur im RAM testen</source>
+        <translation>Only test in RAM</translation>
+    </message>
+    <message>
+        <source>Zeigt, ob die Datei läuft, und schreibt nichts dauerhaft</source>
+        <translation>Shows whether the file runs and writes nothing permanently</translation>
+    </message>
+    <message>
+        <source>Dauerhaft schreiben</source>
+        <translation>Write permanently</translation>
+    </message>
+    <message>
+        <source>• Der Husky löscht zuerst seine alte Firmware, sie lässt sich vorher nicht sichern.
+• Bricht es ab, bleibt er im Bootloader. Der ist fest im Chip, der Vorgang lässt sich dann wiederholen.
+• Dauert wenige Sekunden. Währenddessen nicht abziehen.</source>
+        <translation>• The Husky first erases its old firmware, which cannot be saved before.
+• If something fails, it stays in its boot loader. That is fixed in the chip, so the update can be repeated.
+• Takes a few seconds. Do not unplug it meanwhile.</translation>
+    </message>
+    <message>
+        <source>• Die neue Firmware läuft zuerst zur Probe im RAM. Nur wenn sie dort antwortet, wird sie dauerhaft geschrieben.
+• Die alte Firmware lässt sich vorher nicht sichern.
+• Der Bootloader ist fest im Chip. Bricht das Schreiben ab, lässt es sich wiederholen.
+• Dauert etwa eine halbe Minute. Währenddessen nicht abziehen.</source>
+        <translation>• The new firmware first runs in RAM as a trial. Only if it answers there, it is written permanently.
+• The old firmware cannot be saved before.
+• The boot loader is fixed in the chip. If writing fails, it can be repeated.
+• Takes about half a minute. Do not unplug it meanwhile.</translation>
+    </message>
+    <message>
+        <source>Verstanden, die Firmware ersetzen</source>
+        <translation>Understood, replace the firmware</translation>
+    </message>
+</context>
+<context>
+    <name>FirmwareUpdate</name>
+    <message>
+        <source>lässt sich nicht öffnen</source>
+        <translation>cannot be opened</translation>
+    </message>
+    <message>
+        <source>Firmware %1</source>
+        <translation>Firmware %1</translation>
+    </message>
+    <message>
+        <source>Husky ohne Firmware</source>
+        <translation>Husky without firmware</translation>
+    </message>
+    <message>
+        <source>wartet im Bootloader, %1</source>
+        <translation>waiting in its boot loader, %1</translation>
+    </message>
+    <message>
+        <source>Abgebrochen: %1. Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.</source>
+        <translation>Stopped: %1. Plug it in again, search for devices again and repeat.</translation>
+    </message>
+    <message>
+        <source>Das ist keine Firmware für JTAGulator oder Husky.</source>
+        <translation>This is not firmware for a JTAGulator or Husky.</translation>
+    </message>
+    <message>
+        <source>Die Datei ist beschädigt oder unvollständig.</source>
+        <translation>The file is damaged or incomplete.</translation>
+    </message>
+    <message>
+        <source>Diese Firmware ist für einen anderen ChipWhisperer, nicht für den Husky.</source>
+        <translation>This firmware is for another ChipWhisperer, not for the Husky.</translation>
+    </message>
+    <message>
+        <source>Der Bootloader meldet sich nicht. Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.</source>
+        <translation>The boot loader does not answer. Plug it in again, search for devices again and repeat.</translation>
+    </message>
+    <message>
+        <source>In diesem Gerät steckt nicht der Chip eines Husky. Nichts verändert.</source>
+        <translation>The chip in this device is not that of a Husky. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Der Probelauf im RAM ist gescheitert. Die alte Firmware ist noch da.</source>
+        <translation>The trial in RAM has failed. The old firmware is still there.</translation>
+    </message>
+    <message>
+        <source>Nicht vollständig geschrieben (%1). Der Bootloader bleibt erhalten: Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.</source>
+        <translation>Not completely written (%1). The boot loader is still there. Plug it in again, search for devices again and repeat.</translation>
+    </message>
+    <message>
+        <source>Geschrieben und geprüft, aber das Gerät meldet sich nicht zurück. Bitte neu anstecken.</source>
+        <translation>Written and checked, but the device does not come back. Please plug it in again.</translation>
+    </message>
+    <message>
+        <source>Dem Kernel fehlt der Treiber cdc_acm für den Bootloader, meist nach einem Kernel-Update ohne Neustart. Nichts verändert.</source>
+        <translation>The kernel lacks the driver cdc_acm for the boot loader, usually after a kernel update without a restart. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Der Husky ist nicht angeschlossen oder lässt sich nicht öffnen. Nichts verändert.</source>
+        <translation>The Husky is not connected or cannot be opened. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Die Datei lässt sich nicht lesen.</source>
+        <translation>The file cannot be read.</translation>
+    </message>
+    <message>
+        <source>Firmware für den Husky, erstellt %1</source>
+        <translation>Firmware for the Husky, built on %1</translation>
+    </message>
+    <message>
+        <source>Firmware %1 für den JTAGulator</source>
+        <translation>Firmware %1 for the JTAGulator</translation>
     </message>
 </context>
 <context>
@@ -870,6 +1078,18 @@ e.g. halting the processor or loading a program into RAM</translation>
         <translation>No pin numbers are known for this package.</translation>
     </message>
     <message>
+        <source>EXTEST · ProperProbe steuert die Pins</source>
+        <translation>EXTEST · ProperProbe controls the pins</translation>
+    </message>
+    <message>
+        <source>SAMPLE · nur beobachten</source>
+        <translation>SAMPLE · only watching</translation>
+    </message>
+    <message>
+        <source>BYPASS · ausgelassen</source>
+        <translation>BYPASS · left out</translation>
+    </message>
+    <message>
         <source>Ansicht von oben. Ein Klick auf einen Pin zeigt oder entfernt seine Kurve.</source>
         <translation>View from above. Click a pin to show or remove its waveform.</translation>
     </message>
@@ -985,6 +1205,310 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Umschalten</source>
         <translation>Toggle</translation>
+    </message>
+</context>
+<context>
+    <name>PinSearch</name>
+    <message>
+        <source>Simulation</source>
+        <translation>Simulation</translation>
+    </message>
+    <message>
+        <source>An diesem Anschluss antwortet kein JTAGulator.</source>
+        <translation>No JTAGulator answers at this port.</translation>
+    </message>
+    <message>
+        <source>Der JTAGulator antwortet nicht mehr richtig. Neu anstecken und noch einmal versuchen.</source>
+        <translation>The JTAGulator no longer answers properly. Plug it in again and retry.</translation>
+    </message>
+    <message>
+        <source>Der JTAGulator wurde abgezogen.</source>
+        <translation>The JTAGulator was unplugged.</translation>
+    </message>
+    <message>
+        <source>Der Anschluss lässt sich nicht öffnen: %1</source>
+        <translation>The port cannot be opened: %1</translation>
+    </message>
+    <message>
+        <source>Verbinde mit dem JTAGulator</source>
+        <translation>Connecting to the JTAGulator</translation>
+    </message>
+    <message>
+        <source>Suche abgebrochen</source>
+        <translation>Search cancelled</translation>
+    </message>
+    <message>
+        <source>Suche alle vier Leitungen</source>
+        <translation>Searching all four lines</translation>
+    </message>
+    <message>
+        <source>Suche TDO, TCK und TMS</source>
+        <translation>Searching TDO, TCK and TMS</translation>
+    </message>
+    <message>
+        <source>Suche TDI</source>
+        <translation>Searching TDI</translation>
+    </message>
+    <message>
+        <source>Messe die Verbindung nach</source>
+        <translation>Checking the connection</translation>
+    </message>
+    <message>
+        <source>Suche SWCLK und SWDIO</source>
+        <translation>Searching SWCLK and SWDIO</translation>
+    </message>
+    <message>
+        <source>Lausche. Board jetzt aus- und wieder einschalten</source>
+        <translation>Listening. Switch the board off and on now</translation>
+    </message>
+    <message>
+        <source>Suche RXD</source>
+        <translation>Searching RXD</translation>
+    </message>
+    <message>
+        <source>unter 1 Minute</source>
+        <translation>less than 1 minute</translation>
+    </message>
+    <message>
+        <source>etwa %1 min</source>
+        <translation>about %1 min</translation>
+    </message>
+    <message>
+        <source>etwa %1 h</source>
+        <translation>about %1 h</translation>
+    </message>
+    <message>
+        <source>ARM-Debug-Anschluss</source>
+        <translation>ARM debug port</translation>
+    </message>
+</context>
+<context>
+    <name>PinSearchPage</name>
+    <message>
+        <source>SUCHE LÄUFT</source>
+        <translation>SEARCHING</translation>
+    </message>
+    <message>
+        <source>GEFUNDEN</source>
+        <translation>FOUND</translation>
+    </message>
+    <message>
+        <source>Terminal schließen</source>
+        <translation>Close terminal</translation>
+    </message>
+    <message>
+        <source>Abbrechen</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Firmware …</source>
+        <translation>Firmware …</translation>
+    </message>
+    <message>
+        <source>Neue Firmware für JTAGulator oder Husky</source>
+        <translation>New firmware for a JTAGulator or Husky</translation>
+    </message>
+    <message>
+        <source>Zur Startseite</source>
+        <translation>To the start page</translation>
+    </message>
+    <message>
+        <source>Pins suchen</source>
+        <translation>Search pins</translation>
+    </message>
+    <message>
+        <source>Anschlüsse neu suchen</source>
+        <translation>Look for ports again</translation>
+    </message>
+    <message>
+        <source>Suche nach</source>
+        <translation>Search for</translation>
+    </message>
+    <message>
+        <source>JTAG ohne Kennung</source>
+        <translation>JTAG without IDCODE</translation>
+    </message>
+    <message>
+        <source>Findet auch Chips, die keine Kennung liefern, dauert aber viel länger. Wähle so wenige Kanäle wie möglich. Dauer für diese Kanäle: %1</source>
+        <translation>Also finds chips that have no IDCODE, but takes much longer. Choose as few channels as possible. Time for these channels: %1</translation>
+    </message>
+    <message>
+        <source>Lauscht bis zu 30 Sekunden auf allen Kanälen. Viele Boards melden sich nur beim Einschalten: nach dem Start der Suche einmal aus- und einschalten.</source>
+        <translation>Listens on all channels for up to 30 seconds. Many boards only send something at power-on: switch the board off and on after the search has started.</translation>
+    </message>
+    <message>
+        <source>Zuerst nach JTAG suchen: Die SWD-Suche schaltet viele Chips um, sie antworten dann erst nach dem Aus- und Einschalten wieder auf JTAG. Bis Revision B findet der JTAGulator SWD oft nicht, weil er 1 kΩ in jeder Leitung hat.</source>
+        <translation>Search for JTAG first: the SWD search switches many chips over, they then only answer to JTAG again after power off and on. Up to revision B the JTAGulator often does not find SWD, because it has 1 kΩ in every line.</translation>
+    </message>
+    <message>
+        <source>Pegel des Boards in Volt</source>
+        <translation>Level of the board in volts</translation>
+    </message>
+    <message>
+        <source>Kanäle</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <source>bis</source>
+        <translation>to</translation>
+    </message>
+    <message>
+        <source>Die Suche legt Signale an die gewählten Kanäle, das Board verträgt das</source>
+        <translation>The search puts signals on the chosen channels, the board can take that</translation>
+    </message>
+    <message>
+        <source>Suche starten</source>
+        <translation>Start search</translation>
+    </message>
+    <message>
+        <source>Anschließen</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <source>• Blau umrandet: die Kanäle, auf denen gesucht wird. An die unbekannten Punkte damit, vorher deren Spannung messen.
+• GND mit GND des Boards verbinden, VADJ frei lassen.
+• Kurze, einzelne Drähte mit Abstand zueinander, möglichst auf weit entfernten Kanälen.</source>
+        <translation>• Blue frames: the channels that are searched. Connect them to the unknown points, after measuring their voltage.
+• Connect GND to GND of the board, leave VADJ open.
+• Use short single wires with some distance between them, on channels far apart if possible.</translation>
+    </message>
+    <message>
+        <source>Board jetzt einmal stromlos machen, bevor du JTAG benutzt.</source>
+        <translation>Switch the board off and on now before you use JTAG.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>geschlossen</source>
+        <translation>closed</translation>
+    </message>
+    <message>
+        <source>Eingabe, mit Enter senden</source>
+        <translation>Input, Enter sends it</translation>
+    </message>
+    <message>
+        <source>Zeilenende, das mit gesendet wird</source>
+        <translation>Line ending that is sent along</translation>
+    </message>
+    <message>
+        <source>Löschen</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>Kein UART gefunden</source>
+        <translation>No UART found</translation>
+    </message>
+    <message>
+        <source>Kein SWD gefunden</source>
+        <translation>No SWD found</translation>
+    </message>
+    <message>
+        <source>Kein JTAG gefunden</source>
+        <translation>No JTAG found</translation>
+    </message>
+    <message>
+        <source>• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?
+• Hält ein Reset den Chip fest, oder ist der Anschluss abgeschaltet?
+• Auch die anderen Sucharten versuchen, nach SWD erst das Board stromlos machen.
+• Lange Drähte stören den Takt: kürzere nehmen und noch einmal versuchen.</source>
+        <translation>• Is the board switched on, GND connected and the level right?
+• Is the chip held in reset, or is the interface switched off?
+• Try the other kinds of search too, after SWD switch the board off and on first.
+• Long wires disturb the clock: use shorter ones and try again.</translation>
+    </message>
+    <message>
+        <source>UART gefunden</source>
+        <translation>UART found</translation>
+    </message>
+    <message>
+        <source>SWD gefunden</source>
+        <translation>SWD found</translation>
+    </message>
+    <message>
+        <source>JTAG gefunden</source>
+        <translation>JTAG found</translation>
+    </message>
+    <message>
+        <source>, aber die Verbindung ist gestört</source>
+        <translation>, but the connection is disturbed</translation>
+    </message>
+    <message>
+        <source>Chip %1</source>
+        <translation>Chip %1</translation>
+    </message>
+    <message>
+        <source>%1 von %2 Messungen gleich</source>
+        <translation>%1 of %2 readings alike</translation>
+    </message>
+    <message>
+        <source>%1 Chips ohne Kennung, %2 von %3 Tests bestanden</source>
+        <translation>%1 chips without IDCODE, %2 of %3 tests passed</translation>
+    </message>
+    <message>
+        <source>Die Kennung kommt nicht jedes Mal gleich an, meist sind die Drähte zu lang oder TDO stört den Takt. Die Belegung stimmt trotzdem fast immer. Kürzere Drähte nehmen, TCK von TDO fernhalten, dann neu suchen.</source>
+        <translation>The IDCODE does not arrive the same every time, mostly because the wires are too long or TDO disturbs the clock. The assignment is still nearly always right. Use shorter wires, keep TCK away from TDO, then search again.</translation>
+    </message>
+    <message>
+        <source>%1 Baud, 8N1</source>
+        <translation>%1 baud, 8N1</translation>
+    </message>
+    <message>
+        <source>keine Leitung gefunden, auf der das Board antwortet</source>
+        <translation>no line found on which the board answers</translation>
+    </message>
+    <message>
+        <source>Terminal öffnen</source>
+        <translation>Open terminal</translation>
+    </message>
+    <message>
+        <source>Mit dem JTAGulator verbinden</source>
+        <translation>Connect with the JTAGulator</translation>
+    </message>
+    <message>
+        <source>sofort und ohne Umstecken, aber nur etwa 20 Bilder/s</source>
+        <translation>at once and without moving wires, but only about 20 samples/s</translation>
+    </message>
+    <message>
+        <source>Oder mit einem eigenen Adapter</source>
+        <translation>Or with an adapter of its own</translation>
+    </message>
+    <message>
+        <source>Umstecken</source>
+        <translation>Move the wires</translation>
+    </message>
+    <message>
+        <source>Oder umstecken auf einen schnelleren Adapter</source>
+        <translation>Or move the wires to a faster adapter</translation>
+    </message>
+    <message>
+        <source>TDI wurde nicht gefunden. Zum Beobachten der Pins wird es gebraucht.</source>
+        <translation>TDI was not found. It is needed to watch the pins.</translation>
+    </message>
+    <message>
+        <source>Blick von oben auf die Stifte, Kerbe oben, Stift 1 rechts oben. Die Buchse am Flachbandkabel ist von vorn gesehen spiegelverkehrt. VADJ bleibt frei.</source>
+        <translation>Pins seen from above, key at the top, pin 1 at the upper right. The socket of a ribbon cable, seen from the front, is mirrored. Leave VADJ open.</translation>
+    </message>
+    <message>
+        <source>TXD und RXD sind aus Sicht des Boards benannt: Sein TXD kommt an RX des Adapters. Der Adapter muss den Pegel des Boards haben.</source>
+        <translation>TXD and RXD are named as seen from the board: its TXD goes to RX of the adapter. The adapter must have the level of the board.</translation>
+    </message>
+    <message>
+        <source>ProperProbe selbst arbeitet nur mit JTAG, für SWD zum Beispiel OpenOCD nehmen. Oft sind es dieselben Leitungen: SWCLK ist TCK, SWDIO ist TMS.</source>
+        <translation>ProperProbe itself only works with JTAG, use OpenOCD for example for SWD. Often they are the same lines: SWCLK is TCK, SWDIO is TMS.</translation>
+    </message>
+    <message>
+        <source>Der Husky arbeitet mit 3,3 V und muss vorher in den MPSSE-Modus geschaltet werden.</source>
+        <translation>The Husky works with 3.3 V and has to be switched to MPSSE mode first.</translation>
+    </message>
+    <message>
+        <source>Vorher prüfen, ob der Adapter den Pegel des Boards verträgt.</source>
+        <translation>Check first whether the adapter can take the level of the board.</translation>
+    </message>
+    <message>
+        <source>Umgesteckt, Adapter suchen</source>
+        <translation>Wires moved, look for adapters</translation>
     </message>
 </context>
 <context>
@@ -1534,6 +2058,14 @@ The recording has short gaps meanwhile.</translation>
         <translation>connected</translation>
     </message>
     <message>
+        <source>Pins suchen, %1</source>
+        <translation>Search pins, %1</translation>
+    </message>
+    <message>
+        <source>nicht angeschlossen, Simulation</source>
+        <translation>not connected, simulation</translation>
+    </message>
+    <message>
         <source>Demo-Board</source>
         <translation>Demo board</translation>
     </message>
@@ -1576,6 +2108,14 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Passende Dateien werden anhand der IDCODE automatisch zugeordnet</source>
         <translation>Matching files are assigned automatically by their IDCODE</translation>
+    </message>
+    <message>
+        <source>Firmware …</source>
+        <translation>Firmware …</translation>
+    </message>
+    <message>
+        <source>Neue Firmware für JTAGulator oder Husky</source>
+        <translation>New firmware for a JTAGulator or Husky</translation>
     </message>
     <message>
         <source>BSDL-Dateien gibt es beim Chiphersteller oder auf %1.&lt;br&gt;Der Name muss genau zur Chipfamilie passen.</source>
@@ -1874,6 +2414,21 @@ Click ∿ in the pin list or choose “Show all”.</translation>
     </message>
 </context>
 <context>
+    <name>WiringPicture</name>
+    <message>
+        <source>USB-UART-Adapter</source>
+        <translation>USB UART adapter</translation>
+    </message>
+    <message>
+        <source>frei lassen, liefert selbst 3,3 V</source>
+        <translation>leave open, supplies 3.3 V itself</translation>
+    </message>
+    <message>
+        <source>vom Board, %1 V</source>
+        <translation>from the board, %1 V</translation>
+    </message>
+</context>
+<context>
     <name>main</name>
     <message>
         <source>Projektdatei</source>
@@ -1904,8 +2459,8 @@ Click ∿ in the pin list or choose “Show all”.</translation>
         <translation>Language of the interface, only for this start: de or en.</translation>
     </message>
     <message>
-        <source>Öffnet ein Fenster: jtag, query, i2c, danger, device, extest, chips oder den Namen eines Pins.</source>
-        <translation>Opens a window: jtag, query, i2c, danger, device, extest, chips or the name of a pin.</translation>
+        <source>Öffnet ein Fenster: jtag, query, i2c, danger, pins, firmware, device, extest, chips oder den Namen eines Pins.</source>
+        <translation>Opens a window: jtag, query, i2c, danger, pins, firmware, device, extest, chips or the name of a pin.</translation>
     </message>
     <message>
         <source>Unbekannte Sprache, möglich sind de und en.</source>

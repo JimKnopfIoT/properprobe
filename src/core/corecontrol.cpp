@@ -133,6 +133,17 @@ void CoreControl::start(uint32_t base, uint32_t stack, uint32_t entry)
     resume();
 }
 
+Running whatRuns(Chain &chain, size_t device)
+{
+    ArmDebug debug(chain, size_t(stm32F1DebugPort(chain.devices(), device)));
+    const uint32_t v = debug.read(HaltControl), table = debug.read(VectorTable);
+    Running r{false, (v & Halted) != 0, (v & Lockup) != 0};
+    // A program in flash may move its table to RAM too, but starts in flash.
+    if (table >> 28 == 2)
+        r.fromRam = debug.read(table + 4) >> 28 == 2;
+    return r;
+}
+
 void runFromRam(Chain &chain, size_t device, const RamImage &image, const std::function<void(double)> &progress)
 {
     const Stm32F1Info info = readStm32F1(chain, device);

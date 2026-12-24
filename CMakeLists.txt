@@ -38,6 +38,7 @@ add_library(properprobe_adapters STATIC
   src/adapters/mpsse.cpp
   src/adapters/ftdi_adapter.cpp
   src/adapters/jlink_adapter.cpp
+  src/adapters/serialport.cpp src/adapters/jtagulator.cpp src/adapters/firmware.cpp
   src/adapters/adapters.cpp)
 target_include_directories(properprobe_adapters PUBLIC src/adapters)
 target_link_libraries(properprobe_adapters PUBLIC properprobe_core PRIVATE PkgConfig::FTDI PkgConfig::JAYLINK)
@@ -51,7 +52,7 @@ add_library(properprobe_gui STATIC
   src/gui/worker.cpp
   src/gui/traffic.cpp
   src/gui/queries.cpp
-  src/gui/danger.cpp
+  src/gui/danger.cpp src/gui/pinsearch.cpp src/gui/firmwareupdate.cpp
   src/gui/buslog.cpp
   src/gui/models.cpp src/gui/models.h
   src/gui/session.cpp src/gui/session.h
@@ -65,7 +66,7 @@ qt_add_executable(properprobe src/gui/main.cpp)
 target_compile_definitions(properprobe PRIVATE APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(properprobe PRIVATE properprobe_gui Qt6::Qml Qt6::QuickControls2)
 set_source_files_properties(src/gui/qml/Pm5.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow DeviceDialog DangerWindow HazardStripe RiskCheck)
+set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow DeviceDialog DangerWindow PinSearchPage FirmwarePage WiringPicture HazardStripe RiskCheck)
 foreach(name IN LISTS qml_files)
   list(APPEND qml_paths src/gui/qml/${name}.qml)
   set_source_files_properties(src/gui/qml/${name}.qml PROPERTIES QT_RESOURCE_ALIAS ${name}.qml)
@@ -81,7 +82,7 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(core_tests tests/test_bsdl.cpp tests/test_chain.cpp tests/test_match.cpp tests/test_trace.cpp tests/test_line.cpp tests/test_survey.cpp tests/test_armdebug.cpp tests/test_corecontrol.cpp tests/test_mpsse.cpp tests/test_jlink.cpp tests/test_capture.cpp tests/test_pinnames.cpp tests/test_package.cpp)
+  add_executable(core_tests tests/test_bsdl.cpp tests/test_chain.cpp tests/test_match.cpp tests/test_trace.cpp tests/test_line.cpp tests/test_survey.cpp tests/test_armdebug.cpp tests/test_corecontrol.cpp tests/test_mpsse.cpp tests/test_jlink.cpp tests/test_jtagulator.cpp tests/test_firmware.cpp tests/test_capture.cpp tests/test_pinnames.cpp tests/test_package.cpp)
   target_link_libraries(core_tests PRIVATE properprobe_adapters GTest::gtest_main)
   target_compile_definitions(core_tests PRIVATE TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
   gtest_discover_tests(core_tests)
@@ -111,7 +112,12 @@ if(BUILD_TESTING)
   add_test(NAME gui.extest COMMAND properprobe --demo --language en --open extest --delay 2 --screenshot ${CMAKE_BINARY_DIR}/extest.png)
   add_test(NAME gui.chips COMMAND properprobe --demo --open chips --delay 2 --screenshot ${CMAKE_BINARY_DIR}/chips.png)
   add_test(NAME gui.danger COMMAND properprobe --demo --open danger --delay 2 --screenshot ${CMAKE_BINARY_DIR}/danger.png)
-  set(gui_shots gui.interface gui.english gui.package gui.jtag gui.query gui.i2c gui.line gui.device gui.extest gui.chips gui.danger)
+  add_test(NAME gui.pins COMMAND properprobe --open pins --delay 4 --screenshot ${CMAKE_BINARY_DIR}/pins.png)
+  add_test(NAME gui.firmware COMMAND properprobe --open firmware --delay 4 --screenshot ${CMAKE_BINARY_DIR}/firmware.png)
+  foreach(kind swd bypass uart terminal)
+    add_test(NAME gui.pins_${kind} COMMAND properprobe --open pins-${kind} --delay 9 --screenshot ${CMAKE_BINARY_DIR}/pins_${kind}.png)
+  endforeach()
+  set(gui_shots gui.firmware gui.pins gui.pins_swd gui.pins_bypass gui.pins_uart gui.pins_terminal gui.interface gui.english gui.package gui.jtag gui.query gui.i2c gui.line gui.device gui.extest gui.chips gui.danger)
   set_tests_properties(${gui_shots} PROPERTIES FAIL_REGULAR_EXPRESSION "qml|QML|rror")
   set_tests_properties(${gui_names} ${gui_shots} PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;ASAN_OPTIONS=detect_leaks=0")

@@ -5,11 +5,14 @@
 
 #include "ftdi_adapter.h"
 #include "jlink_adapter.h"
+#include "jtagulator.h"
 
 namespace properprobe {
 namespace {
 
 const AdapterType Jlink{"jlink", "SEGGER J-Link", 0x1366, 0};
+// Not in listAdapters(), as its ids do not tell it from other serial adapters.
+const AdapterType JtagulatorType{"jtagulator", "JTAGulator", Jtagulator::Vid, Jtagulator::Pid};
 
 AdapterType typeOf(const FtdiProfile &p) { return {p.id, p.name, p.vid, p.pid}; }
 
@@ -17,7 +20,7 @@ AdapterType typeOf(const FtdiProfile &p) { return {p.id, p.name, p.vid, p.pid}; 
 
 std::vector<AdapterType> adapterTypes()
 {
-    std::vector<AdapterType> out{Jlink};
+    std::vector<AdapterType> out{Jlink, JtagulatorType};
     for (const auto &p : ftdiProfiles())
         out.push_back(typeOf(p));
     return out;
@@ -46,6 +49,11 @@ std::unique_ptr<Transport> openAdapter(const std::string &id, const std::string 
 {
     if (id == Jlink.id)
         return openJlink(serial, hz, actual);
+    if (id == JtagulatorType.id) {
+        if (actual)
+            *actual = 0; // it has a fixed one
+        return openJtagulator(serial);
+    }
     const FtdiProfile *p = findFtdiProfile(id);
     if (!p)
         throw TransportError("unknown adapter '" + id + "'");

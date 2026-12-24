@@ -20,9 +20,9 @@ class Danger : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
-    Q_PROPERTY(QString state READ state NOTIFY changed) // off, halted, ram, ramHalted, crashed
+    Q_PROPERTY(QString state READ state NOTIFY changed) // unknown, off, halted, ram, ramHalted, crashed
     Q_PROPERTY(QString stateName READ stateName NOTIFY changed)
-    Q_PROPERTY(bool active READ active NOTIFY changed) // the original program does not run
+    Q_PROPERTY(bool active READ active NOTIFY changed) // the original program is known not to run
     Q_PROPERTY(QVariantList registers READ registers NOTIFY changed) // pairs of name and value
     Q_PROPERTY(QString fileName READ fileName NOTIFY changed)
     Q_PROPERTY(QString fileInfo READ fileInfo NOTIFY changed)
@@ -37,7 +37,7 @@ public:
     QString message() const { return message_; }
     QString state() const { return state_; }
     QString stateName() const;
-    bool active() const { return state_ != "off"; }
+    bool active() const { return state_ != "off" && state_ != "unknown"; }
     QVariantList registers() const { return registers_; }
     QString fileName() const { return fileName_; }
     QString fileInfo() const { return fileInfo_; }
@@ -60,6 +60,7 @@ private:
     int device() const;
     bool ready() const { return unlocked_ && !busy_ && device() >= 0; }
     void run(Task task, bool quiet = false);
+    void probe();
     void onFinished(int job, const QString &state, const QVariantList &registers, const QString &error);
     void poll();
     static QString imageProblem(const properprobe::ImageError &e);
@@ -69,8 +70,8 @@ private:
     bool unlocked_ = false, busy_ = false, polling_ = false;
     int job_ = 0; // answers to older jobs are dropped
     double progress_ = 0;
-    QString message_, state_ = "off", fileName_, fileInfo_;
-    QString chipState_ = "off"; // like state_, but only for the worker's thread
+    QString message_, state_ = "unknown", fileName_, fileInfo_;
+    QString chipState_ = "unknown"; // like state_, but only for the worker's thread
     QVariantList registers_;
     properprobe::RamImage image_;
     QTimer timer_;

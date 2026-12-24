@@ -29,6 +29,10 @@ ApplicationWindow {
         objectName: "danger"
         onExtest: d => { window.raise(); window.requestActivate(); extestDialog.ask(d) }
     }
+    property bool searching: false // shows the page of the JTAGulator
+    property bool updating: false // shows the page for the firmware of the adapters
+    function openFirmware() { updating = true; firmwarePage.show() }
+    function openPins(kind) { searching = true; pinSearch.demo(kind) }
     function openDanger() { dangerWindow.show() }
     function openLine(pin) { lineWindow.show(pin) }
     function openBus() { busWindow.show() }
@@ -41,17 +45,35 @@ ApplicationWindow {
         else if (name === "extest") extestDialog.ask(d)
         else if (name === "chips") { chip = d; packagePanel.all = true }
     }
-    onClosing: { lineWindow.close(); jtagWindow.close(); queryWindow.close(); busWindow.close(); dangerWindow.close() }
+    onClosing: close => {
+        if (session.firmware.busy) { close.accepted = false; return } // the device would be left without firmware
+        lineWindow.close(); jtagWindow.close(); queryWindow.close(); busWindow.close(); dangerWindow.close(); session.pinSearch.cancel()
+    }
 
     StartPage {
         anchors.fill: parent
-        visible: !window.connected
+        visible: !window.connected && !window.searching && !window.updating
+        onUpdateFirmware: window.openFirmware()
         onOpenProject: projectOpen.open()
         onChooseFolder: folder.open()
+        onSearchPins: port => { window.searching = true; pinSearch.port = port; pinSearch.show() }
+    }
+    PinSearchPage {
+        id: pinSearch
+        anchors { fill: parent; bottomMargin: session.status ? 30 : 0 }
+        visible: !window.connected && window.searching && !window.updating
+        onClosed: window.searching = false
+        onUpdateFirmware: window.openFirmware()
+    }
+    FirmwarePage {
+        id: firmwarePage
+        anchors.fill: parent
+        visible: !window.connected && window.updating
+        onClosed: { window.updating = false; session.pinSearch.refresh(); session.refreshAdapters() }
     }
     Text {
-        visible: !window.connected
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 28 }
+        visible: !window.connected && !window.updating
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: window.searching ? 10 : 28 }
         text: session.status; color: Pm5.blue; font.pixelSize: 14
     }
 
@@ -227,7 +249,7 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: window.keys; onActivated: if (window.packageShown) window.chip = -1; else waves.resetCursors() }
     Shortcut { sequence: "Ctrl+F"; enabled: window.connected; onActivated: pins.focusSearch() }
     Shortcut { sequence: "Ctrl+S"; enabled: window.connected; onActivated: projectSave.open() }
-    Shortcut { sequence: "Ctrl+O"; enabled: !session.busy; onActivated: projectOpen.open() }
+    Shortcut { sequence: "Ctrl+O"; enabled: !session.busy && !session.firmware.busy; onActivated: projectOpen.open() }
     // Function keys as in older boundary scan tools.
     Shortcut { sequence: "F2"; enabled: window.connected && !session.busy; onActivated: session.rescan() }
     Shortcut { sequence: "F3"; enabled: window.connected; onActivated: pins.focusSearch() }

@@ -8,6 +8,8 @@ Item {
     id: page
     signal openProject()
     signal chooseFolder()
+    signal searchPins(string port)
+    signal updateFirmware()
     property alias frequency: freq.text
 
     Row {
@@ -45,7 +47,7 @@ Item {
         Flow {
             id: tiles
             spacing: 14
-            width: Math.min(page.width - 60, children.length > 4 ? 4 * 234 - 14 : (session.adapters.length + 3) * 234 - 14)
+            width: Math.min(page.width - 60, children.length > 4 ? 4 * 234 - 14 : (session.adapters.length + jtagulators.count + 3) * 234 - 14)
             Repeater {
                 model: session.adapters
                 Tile {
@@ -56,6 +58,19 @@ Item {
                     accent: Pm5.green
                     enabled: !session.busy && freq.acceptableInput
                     onClicked: session.openAdapter(modelData.id, modelData.serial, Number(freq.text) * 1000)
+                }
+            }
+            Repeater {
+                id: jtagulators
+                // Also without a device, to have a look at it.
+                model: session.pinSearch.ports.length > 1 ? session.pinSearch.ports.slice(0, -1) : session.pinSearch.ports
+                Tile {
+                    required property var modelData
+                    readonly property bool real: modelData.path !== "sim"
+                    glyph: "◎"; title: "JTAGulator"; accent: real ? Pm5.green : Pm5.blue
+                    subtitle: real ? qsTr("Pins suchen, %1").arg(modelData.name) : qsTr("nicht angeschlossen, Simulation")
+                    enabled: !session.busy
+                    onClicked: page.searchPins(modelData.path)
                 }
             }
             Tile {
@@ -74,7 +89,7 @@ Item {
                 glyph: "⟳"; title: qsTr("Adapter suchen"); accent: Pm5.green
                 subtitle: session.adapters.length ? qsTr("%1 gefunden").arg(session.adapters.length) : qsTr("Kein Adapter angeschlossen")
                 enabled: !session.busy
-                onClicked: session.refreshAdapters()
+                onClicked: { session.pinSearch.refresh(); session.refreshAdapters() }
             }
         }
         Row {
@@ -94,6 +109,7 @@ Item {
                 hint: qsTr("Passende Dateien werden anhand der IDCODE automatisch zugeordnet")
                 onClicked: page.chooseFolder()
             }
+            PmButton { accent: Pm5.blue; text: qsTr("Firmware …"); hint: qsTr("Neue Firmware für JTAGulator oder Husky"); enabled: !session.busy; onClicked: page.updateFirmware() }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter

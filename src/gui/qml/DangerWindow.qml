@@ -55,7 +55,7 @@ Window {
                     color: Pm5.text; font.pixelSize: 13
                     text: qsTr("Alles hier greift in das laufende Gerät ein. Steht sein Programm, regelt niemand mehr Temperatur, Drehzahl oder Spannung. <b>Heizungen, Motoren, Netzteile und Ähnliches vorher abklemmen.</b>")
                 }
-                Note { text: qsTr("Bei einem STM32F1 mit aktivem Ausleseschutz (RDP) kann schon der erste Zugriff sein Programm bis zum Aus- und Einschalten hängen lassen.") }
+                Note { text: qsTr("Bei einem STM32F1 mit aktivem Ausleseschutz (RDP) kann schon der erste Zugriff, also auch das Freigeben, sein Programm bis zum Aus- und Einschalten hängen lassen.") }
                 Note { text: qsTr("Rot gefüllte Knöpfe mit Warnzeichen verändern etwas am Gerät. In den Flash schreibt ProperProbe nicht.") }
                 RiskCheck {
                     text: qsTr("Verstanden, Eingriffe bis zum Trennen freigeben")
@@ -72,12 +72,12 @@ Window {
                 Text {
                     visible: root.d.available
                     text: root.d.stateName
-                    color: root.d.active ? Pm5.red : Pm5.green; font.pixelSize: 18
+                    color: root.d.active ? Pm5.red : root.d.state === "off" ? Pm5.green : Pm5.dim; font.pixelSize: 18
                 }
                 Flow {
                     width: parent.width; spacing: 8
                     enabled: root.d.available && root.d.unlocked && !root.d.busy
-                    PmButton { risky: true; text: qsTr("Anhalten"); enabled: root.d.state === "off" || root.d.state === "ram"; hint: qsTr("Ausgänge bleiben, wie sie gerade sind"); onClicked: root.d.halt() }
+                    PmButton { risky: true; text: qsTr("Anhalten"); enabled: !root.d.active || root.d.state === "ram"; hint: qsTr("Ausgänge bleiben, wie sie gerade sind"); onClicked: root.d.halt() }
                     PmButton { risky: true; text: qsTr("Weiterlaufen"); enabled: root.d.state === "halted" || root.d.state === "ramHalted"; onClicked: root.d.resume() }
                     PmButton { risky: true; text: qsTr("Reset, zurück zum Original"); hint: qsTr("Startet das Programm im Flash neu"); onClicked: root.d.restart() }
                 }

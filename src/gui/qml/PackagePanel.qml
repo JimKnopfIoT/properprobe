@@ -96,9 +96,11 @@ Card {
                 }
                 Text { // the instruction in the chip
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
-                    text: chip.dev.instruction || ""
-                    color: text === "EXTEST" ? Pm5.red : text === "SAMPLE" ? Pm5.green : Pm5.dim
-                    font.pixelSize: 12; font.bold: true; font.letterSpacing: 1
+                    readonly property string now: chip.dev.instruction || ""
+                    text: now === "EXTEST" ? qsTr("EXTEST · ProperProbe steuert die Pins") : now === "SAMPLE" ? qsTr("SAMPLE · nur beobachten")
+                        : now === "BYPASS" ? qsTr("BYPASS · ausgelassen") : now
+                    color: now === "EXTEST" ? Pm5.red : now === "SAMPLE" ? Pm5.green : Pm5.dim
+                    font.pixelSize: 12; font.bold: true
                 }
             }
         }

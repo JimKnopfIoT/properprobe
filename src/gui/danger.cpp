@@ -48,7 +48,7 @@ int Danger::device() const { return debuggableChip(chips_()); }
 QString Danger::stateName() const
 {
     return state_ == "halted" ? tr("Prozessor steht") : state_ == "ram" ? tr("Programm im RAM") : state_ == "ramHalted" ? tr("RAM-Programm steht")
-         : state_ == "crashed" ? tr("Abgestürzt") : tr("Originalprogramm");
+         : state_ == "crashed" ? tr("Abgestürzt") : state_ == "off" ? tr("Originalprogramm") : tr("Nicht geprüft");
 }
 
 void Danger::setUnlocked(bool on)
@@ -58,6 +58,26 @@ void Danger::setUnlocked(bool on)
         return;
     unlocked_ = on;
     emit changed();
+    if (on && state_ == "unknown" && ready())
+        probe();
+}
+
+// A program in RAM goes on when the adapter is disconnected.
+void Danger::probe()
+{
+    run([](Chain &chain, size_t d, const QString &, QVariantList &registers) {
+        refuseProtected(chain, d);
+        const Running now = whatRuns(chain, d);
+        if (!now.fromRam && !now.halted && !now.lockup)
+            return QString("off");
+        CoreControl core(chain, d - 1);
+        core.status(); // forgets older resets
+        if (now.halted)
+            registers = readRegisters(core);
+        else
+            core.resume(); // under control again, to notice a reset
+        return QString(now.lockup ? "crashed" : now.fromRam ? now.halted ? "ramHalted" : "ram" : "halted");
+    });
 }
 
 void Danger::disconnected()
@@ -66,9 +86,9 @@ void Danger::disconnected()
     timer_.stop();
     unlocked_ = busy_ = polling_ = false;
     message_.clear();
-    state_ = "off";
+    state_ = "unknown";
     registers_.clear();
-    worker_.post([this] { chipState_ = "off"; });
+    worker_.post([this] { chipState_ = "unknown"; });
     emit changed();
 }
 
@@ -109,7 +129,8 @@ void Danger::run(Task task, bool quiet)
                 CoreControl core(*worker_.chain(), port);
                 if (!core.status().debug) {
                     core.letGo();
-                    chipState_ = "off";
+                    if (chipState_ != "unknown")
+                        chipState_ = "off";
                 }
             } catch (const std::exception &) {
                 // still unknown
@@ -144,10 +165,10 @@ void Danger::onFinished(int job, const QString &state, const QVariantList &regis
 
 void Danger::halt()
 {
-    if (!ready() || (state_ != "off" && state_ != "ram"))
+    if (!ready() || (active() && state_ != "ram"))
         return;
     run([](Chain &chain, size_t d, const QString &state, QVariantList &registers) {
-        if (state == "off")
+        if (state != "ram")
             refuseProtected(chain, d);
         CoreControl core(chain, d - 1);
         core.status(); // forgets older resets
@@ -177,7 +198,7 @@ void Danger::restart()
     if (!ready())
         return;
     run([](Chain &chain, size_t d, const QString &state, QVariantList &) {
-        if (state == "off")
+        if (state == "off" || state == "unknown")
             refuseProtected(chain, d);
         CoreControl(chain, d - 1).restart();
         return QString("off");
@@ -247,7 +268,7 @@ void Danger::poll()
     if (busy_ || polling_ || !active())
         return;
     run([](Chain &chain, size_t d, const QString &state, QVariantList &registers) {
-        if (state == "off")
+        if (state == "off" || state == "unknown")
             return state;
         CoreControl core(chain, d - 1);
         const auto s = core.status();
