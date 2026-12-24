@@ -139,7 +139,16 @@ its vector table first; ProperProbe refuses programs built for flash. A reset or
 a power cycle brings back the original program. Chips with active read
 protection are refused.
 
-<img src="media/red-section.jpg" alt="The red section, still locked" width="50%">
+<table>
+  <tr>
+    <td width="50%"><a href="media/red-section.jpg"><img src="media/red-section.jpg" alt="The red section, unlocked"></a></td>
+    <td width="50%"><a href="media/red-section-ram.jpg"><img src="media/red-section-ram.jpg" alt="A program runs from RAM"></a></td>
+  </tr>
+  <tr>
+    <td>Unlocked, with a program chosen for the RAM</td>
+    <td>The program runs from RAM, the red button in the main window says so</td>
+  </tr>
+</table>
 
 While the original program stands still, nothing controls the device:
 disconnect heaters, motors, power supplies and the like first. A halted
