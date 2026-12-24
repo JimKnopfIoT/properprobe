@@ -4,6 +4,7 @@
 #pragma once
 #include "buslog.h"
 #include "models.h"
+#include "danger.h"
 #include "queries.h"
 #include "traffic.h"
 #include "worker.h"
@@ -45,6 +46,7 @@ class Session : public QObject {
     Q_PROPERTY(QObject *busLog READ busLog CONSTANT)
     Q_PROPERTY(double frequency READ frequency NOTIFY stateChanged)
     Q_PROPERTY(QObject *queries READ queries CONSTANT)
+    Q_PROPERTY(QObject *danger READ danger CONSTANT)
     Q_PROPERTY(bool surveying READ surveying WRITE setSurveying NOTIFY surveyingChanged)
     Q_PROPERTY(PinFilter *pins READ pins CONSTANT)
     Q_PROPERTY(PinFilter *watch READ watch CONSTANT)
@@ -78,6 +80,7 @@ public:
     QObject *busLog() { return &busLog_; }
     double frequency() const { return frequency_; }
     QObject *queries() { return &queries_; }
+    QObject *danger() { return &danger_; }
     bool surveying() const { return settings_.value("surveying", true).toBool(); }
     void setSurveying(bool on);
     PinFilter *pins() { return &pinFilter_; }
@@ -223,5 +226,6 @@ private:
         return i >= 0 && i < int(model_.pins.size()) ? cellOf(pin(i)) : properprobe::Survey::Pin{0, -1};
     }};
     Queries queries_{worker_, [this] { return chips(); }};
+    Danger danger_{worker_, [this] { return chips(); }};
     Worker worker_; // last member: its thread ends before the rest goes away
 };

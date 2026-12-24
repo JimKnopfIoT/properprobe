@@ -54,6 +54,7 @@ QString readable(const std::string &s)
         {"IR length of device", QT_TRANSLATE_NOOP("Session", "Für mehrere Chips fehlt die BSDL-Datei")},
         {"no device with a usable", QT_TRANSLATE_NOOP("Session", "Noch keinem Chip ist eine BSDL-Datei zugeordnet")},
         {"adapter does not answer", QT_TRANSLATE_NOOP("Session", "Der Adapter antwortet nicht")},
+        {"the ChipWhisperer is not in MPSSE", QT_TRANSLATE_NOOP("Session", "Der ChipWhisperer ist nicht im MPSSE-Modus, zuerst mit seiner eigenen Software einschalten")},
         {"target has no supply", QT_TRANSLATE_NOOP("Session", "Das Board hat keine Spannung (VTref am J-Link)")},
         {"no such J-Link", QT_TRANSLATE_NOOP("Session", "Dieser J-Link ist nicht angeschlossen")},
         {"chain changed", QT_TRANSLATE_NOOP("Session", "Die Kette hat sich geändert")},
@@ -366,6 +367,7 @@ void Session::closeAdapter()
     watchLine(-1);
     worker_.setRunning(false);
     worker_.post([this] { worker_.close(); });
+    danger_.disconnected();
     worker_.restartTime();
     timer_.stop();
     running_ = false;
@@ -404,6 +406,8 @@ void Session::setDevices(std::vector<DeviceInfo> d)
             for (size_t i = 0; i < lengths.size(); ++i)
                 devices_[i].irLength = lengths[i];
             emit devicesChanged();
+            emit queries_.changed(); // the chip may be usable now
+            emit danger_.changed();
         });
     });
     rebuildPins();
@@ -661,6 +665,8 @@ void Session::tick()
             model_.touch(int(i));
     if (!running_)
         return;
+    // A cursor placed ahead of the recording has values once it gets there.
+    const bool ahead = waves_.valueTime >= capture_.end();
     if (u.time >= 0)
         capture_.extend(u.time);
     if (triggerState_ == "armed")
@@ -696,8 +702,11 @@ void Session::tick()
         stop();
         setStatus(tr("Speicher voll, Aufzeichnung angehalten"));
     }
-    if (waves_.valueTime < 0 && ++ticks_ % 3 == 0)
+    if (waves_.valueTime < 0 ? ++ticks_ % 3 == 0 : ahead) {
         waves_.touchAll();
+        if (ahead)
+            emit valueTimeChanged();
+    }
     emit ticked();
 }
 
@@ -1200,6 +1209,8 @@ void Session::setInstruction(int device, const QString &name)
         return;
     if (mode == Mode::Extest && d.bsdl->opcode("EXTEST").empty())
         return setStatus(tr("Die BSDL-Datei von Chip %1 kennt kein EXTEST").arg(device));
+    if (mode == Mode::Extest && (danger_.active() || danger_.busy()))
+        return setStatus(tr("Zuerst im roten Bereich zurück zum Originalprogramm"));
     if (mode == Mode::Extest)
         watchLine(-1);
     busy_ = true;

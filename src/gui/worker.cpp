@@ -143,6 +143,14 @@ void Worker::close()
         } catch (const std::exception &) {
         }
     }
+    if (chain_ && farewell_) {
+        try {
+            farewell_(*chain_);
+        } catch (const std::exception &) {
+            // the adapter is gone, or the chip has no power
+        }
+    }
+    farewell_ = nullptr;
     chain_.reset(); // refers to the transport
     transport_.reset();
     demoClock_ = nullptr;

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <random>
+#include <utility>
 
 using namespace properprobe;
 
@@ -116,6 +117,87 @@ private:
     Bytes rx_;
 };
 
+// The ChipWhisperer's firmware (naeusb_mpsse.c), as far as it differs.
+class FakeHusky : public ByteIo {
+public:
+    explicit FakeHusky(Transport &t) : t_(t) {}
+    void write(const Bytes &d) override
+    {
+        for (size_t i = 0; i < d.size();) {
+            if (locked_) // a packet waits, nothing is processed: the write runs into its time limit
+                throw TransportError("fake: blocked");
+            const uint8_t cmd = d.at(i++);
+            if (cmd == 0x81) {
+                rx_ = {0};
+                locked_ = true;
+            } else if (cmd == 0x87) {
+                locked_ = true; // even without data
+            } else if (cmd == 0x80 || cmd == 0x82) {
+                if (cmd == 0x80)
+                    tms_ = (d.at(i) >> 3) & 1;
+                i += 2;
+            } else if (cmd == 0x86) {
+                i += 2;
+            } else if (cmd & 0x80) {
+                continue; // ignored
+            } else if (cmd & 0x02) {
+                const size_t n = d.at(i++) + 1u;
+                const uint8_t v = d.at(i++);
+                uint8_t in = 0;
+                for (size_t k = 0; k < n; ++k) {
+                    const uint8_t bit = (v >> k) & 1;
+                    if (cmd & 0x40) {
+                        tms_ = bit;
+                        in = uint8_t((in >> 1) | one(v >> 7) << (7 - k)); // its mistake
+                    } else {
+                        in = uint8_t((in >> 1) | one(bit) << 7);
+                    }
+                }
+                reply(cmd, in);
+            } else {
+                size_t n = d.at(i++);
+                n += (size_t(d.at(i++)) << 8) + 1;
+                for (; n; --n) {
+                    if (locked_)
+                        throw TransportError("fake: blocked");
+                    const uint8_t v = d.at(i++);
+                    uint8_t in = 0;
+                    for (int k = 0; k < 8; ++k)
+                        in = uint8_t((in >> 1) | one((v >> k) & 1) << 7);
+                    reply(cmd, in);
+                }
+            }
+        }
+    }
+    Bytes read(size_t n) override
+    {
+        if (!locked_ || n != rx_.size())
+            throw TransportError("fake: no such packet");
+        locked_ = false;
+        return std::exchange(rx_, {});
+    }
+    bool idle() const { return !locked_ && rx_.empty(); }
+
+private:
+    uint8_t one(int tdi)
+    {
+        Bits tdo;
+        t_.clock({tms_}, {uint8_t(tdi)}, &tdo);
+        return tdo[0];
+    }
+    void reply(uint8_t cmd, uint8_t v)
+    {
+        if (!(cmd & 0x20))
+            return;
+        rx_.push_back(v);
+        locked_ = rx_.size() == 62;
+    }
+    Transport &t_;
+    uint8_t tms_ = 1;
+    bool locked_ = false;
+    Bytes rx_;
+};
+
 // Records what arrives and answers with a known sequence.
 struct Recorder : Transport {
     Bits tms, tdi, tdo;
@@ -178,6 +260,44 @@ TEST(Mpsse, TransfersArbitraryPatterns)
         ASSERT_EQ(rig.fake->unread(), 0u);
     }
     EXPECT_LE(rig.fake->maxPending, 16u);
+}
+
+TEST(Mpsse, WorksWithAChipWhisperer)
+{
+    Recorder rec;
+    auto io = std::make_unique<FakeHusky>(rec);
+    FakeHusky &fake = *io;
+    MpsseConfig cfg;
+    cfg.imitation = true;
+    cfg.maxResponse = 62;
+    MpsseTransport dev(std::move(io), cfg);
+    EXPECT_DOUBLE_EQ(dev.setFrequency(5e6), 500e3);
+    EXPECT_EQ(dev.burstSpeed(), 0);
+    std::mt19937 rng(5);
+    for (int round = 0; round < 600; ++round) {
+        const size_t n = round < 20 ? size_t(488 + round) : rng() % 3000; // around a full packet
+        const unsigned flip = round < 20 ? 100000 : 1 + rng() % 60;
+        Bits tms(n), tdi(n);
+        uint8_t m = 1;
+        for (size_t i = 0; i < n; ++i) {
+            if (rng() % flip == 0)
+                m ^= 1;
+            tms[i] = m;
+            tdi[i] = rng() & 1;
+        }
+        rec.tms.clear();
+        rec.tdi.clear();
+        rec.tdo.clear();
+        const bool read = round < 20 || round % 3 != 0;
+        Bits tdo;
+        dev.clock(tms, tdi, read ? &tdo : nullptr);
+        ASSERT_EQ(rec.tms, tms);
+        ASSERT_EQ(rec.tdi, tdi);
+        if (read) {
+            ASSERT_EQ(tdo, rec.tdo);
+        }
+        ASSERT_TRUE(fake.idle());
+    }
 }
 
 // Evenly spaced samples need a single transfer, however long it is.

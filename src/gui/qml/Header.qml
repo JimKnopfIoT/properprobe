@@ -11,14 +11,15 @@ Card {
     signal showJtag()
     signal showQueries()
     signal showBus()
-    readonly property bool narrow: width < 1300 // keeps room for the status line
+    signal showDanger()
+    readonly property bool narrow: width < 1560 // keeps room for the status line
     readonly property bool lost: session.state === "lost"
     accent: lost ? Pm5.red : session.running ? Pm5.green : Pm5.orange
     implicitHeight: 92
 
     RowLayout {
         anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
-        spacing: 16
+        spacing: root.narrow ? 9 : 16
         Orb { accent: root.accent; pulsing: session.running && !root.lost }
         Column {
             Layout.fillWidth: true
@@ -42,10 +43,11 @@ Card {
                     { v: (session.endTime - session.beginTime).toFixed(1), u: qsTr("Sekunden") }]
             Column {
                 required property var modelData
-                Layout.preferredWidth: 96
+                visible: root.width > 1250
+                Layout.preferredWidth: root.narrow ? 72 : 96
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData.v; color: Pm5.text; font.pixelSize: 34; font.weight: Font.ExtraLight
+                    text: modelData.v; color: Pm5.text; font.pixelSize: root.narrow ? 28 : 34; font.weight: Font.ExtraLight
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -65,6 +67,14 @@ Card {
         PmButton { text: qsTr("Löschen"); accent: Pm5.orange; hint: qsTr("Aufzeichnung verwerfen"); onClicked: session.clear() }
         PmButton { text: root.narrow ? qsTr("Export") : qsTr("Aufnahme exportieren"); accent: Pm5.blue; hint: qsTr("Speichert die aufgezeichneten Kurven als VCD-Datei,\nz. B. zum Ansehen in GTKWave"); onClicked: root.exportVcd() }
         PmButton { text: root.narrow ? qsTr("Projekt") : qsTr("Projekt speichern"); accent: Pm5.blue; hint: qsTr("Speichert Adapter, BSDL-Dateien, Namen und Auswahl der Pins,\naber nicht die Aufnahme (Strg+S)"); onClicked: root.saveProject() }
-        PmButton { text: qsTr("Trennen"); accent: Pm5.red; onClicked: session.closeAdapter() }
+        PmButton { text: qsTr("Trennen"); accent: Pm5.dim; onClicked: session.closeAdapter() }
+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 40; color: Pm5.alpha(Pm5.red, 0.5) }
+        PmButton {
+            risky: true
+            checked: session.danger.active
+            text: session.danger.active ? session.danger.stateName : qsTr("Eingriffe")
+            hint: qsTr("Roter Bereich: alles, was das Gerät verändert,\nz. B. Prozessor anhalten oder ein Programm ins RAM laden")
+            onClicked: root.showDanger()
+        }
     }
 }

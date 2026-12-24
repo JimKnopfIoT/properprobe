@@ -271,6 +271,58 @@ void WaveView::clearCursors()
     emit viewChanged();
 }
 
+void WaveView::clearCursor(bool second)
+{
+    if (second) {
+        cursorB_ = -1;
+    } else {
+        cursorA_ = -1;
+        row_ = -1;
+        if (session_)
+            session_->setValueTime(-1);
+    }
+    emit viewChanged();
+}
+
+static QFont labelFont()
+{
+    QFont font;
+    font.setFamilies({"Fira Sans", "Noto Sans"});
+    font.setPixelSize(11);
+    return font;
+}
+
+static QRectF labelBox(double x, double width, const QString &text)
+{
+    const double w = QFontMetrics(labelFont()).horizontalAdvance(text) + 16;
+    return {std::clamp(x - w / 2, 0.0, std::max(0.0, width - w)), 4, w, 20};
+}
+
+QString WaveView::cursorText(bool second) const
+{
+    return (second ? "B  " : "A  ") + QString::number(second ? cursorB_ : cursorA_, 'f', 4) + " s   ✕";
+}
+
+QRectF WaveView::cursorLabel(bool second) const
+{
+    const double t = second ? cursorB_ : cursorA_, x = toX(t);
+    return t < 0 || x < 0 || x > width() ? QRectF() : labelBox(x, width(), cursorText(second));
+}
+
+QString WaveView::cursorAt(double x, double y, bool onlyCross) const
+{
+    for (bool second : {false, true}) { // A is drawn over B
+        const QRectF box = cursorLabel(second);
+        if (box.contains(x, y))
+            return !onlyCross || x > box.right() - 24 ? (second ? "B" : "A") : "";
+    }
+    if (onlyCross || y < AxisHeight)
+        return {};
+    const double a = cursorLabel(false).isEmpty() ? 1e9 : std::abs(toX(cursorA_) - x);
+    const double b = cursorLabel(true).isEmpty() ? 1e9 : std::abs(toX(cursorB_) - x);
+    return std::min(a, b) > 6 ? "" : a <= b ? "A" : "B";
+}
+
 void WaveView::paintRow(QPainter *p, int track, bool output, double top)
 {
     const Capture &cap = session_->capture();
@@ -389,10 +441,7 @@ void WaveView::paint(QPainter *p)
     if (!session_ || width() <= 0)
         return;
     const double w = width(), h = height();
-    QFont font = p->font();
-    font.setFamilies({"Fira Sans", "Noto Sans"});
-    font.setPixelSize(11);
-    p->setFont(font);
+    p->setFont(labelFont());
 
     // Grid with 1-2-5 steps, at least 90 pixels apart
     const double raw = span_ * 90 / w, mag = std::pow(10, std::floor(std::log10(raw)));
@@ -427,7 +476,7 @@ void WaveView::paint(QPainter *p)
     }
     p->restore();
 
-    const auto cursor = [&](double t, const QColor &c, const QString &name) {
+    const auto cursor = [&](double t, const QColor &c, const QString &text) {
         if (t < 0)
             return;
         const double x = toX(t);
@@ -439,9 +488,7 @@ void WaveView::paint(QPainter *p)
         p->drawLine(QPointF(x, AxisHeight), QPointF(x, h));
         p->setPen(QPen(c, 1.2));
         p->drawLine(QPointF(x, AxisHeight - 4), QPointF(x, h));
-        const QString text = name + "  " + QString::number(t, 'f', 4) + " s";
-        const double tw = p->fontMetrics().horizontalAdvance(text) + 16;
-        const QRectF box(std::clamp(x - tw / 2, 0.0, std::max(0.0, w - tw)), 4, tw, 20);
+        const QRectF box = labelBox(x, w, text);
         p->setPen(Qt::NoPen);
         p->setBrush(c);
         p->drawRoundedRect(box, 10, 10);
@@ -449,7 +496,7 @@ void WaveView::paint(QPainter *p)
         p->drawText(box, Qt::AlignCenter, text);
         p->setBrush(Qt::NoBrush);
     };
-    cursor(session_->triggerTime(), QColor("#ff4d4d"), "T");
-    cursor(cursorB_, QColor("#b58cff"), "B");
-    cursor(cursorA_, Blue, "A");
+    cursor(session_->triggerTime(), QColor("#ff4d4d"), "T  " + QString::number(session_->triggerTime(), 'f', 4) + " s");
+    cursor(cursorB_, QColor("#b58cff"), cursorText(true));
+    cursor(cursorA_, Blue, cursorText(false));
 }

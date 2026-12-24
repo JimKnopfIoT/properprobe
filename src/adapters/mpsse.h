@@ -32,6 +32,11 @@ struct MpsseConfig {
     bool highSpeed = false;          // FT2232H, FT4232H, FT232H: 60 MHz clock
     size_t maxResponse = 256;        // must fit into the chip's buffer
     bool exchange = false;           // ByteIo::exchange really overlaps
+    // The ChipWhisperer only imitates the FTDI chip: it does not answer bad
+    // commands, reads TDO wrongly if a TMS command has several clocks, has a
+    // fixed clock, and stops until every packet has been fetched. A full packet
+    // leaves by itself.
+    bool imitation = false;
 };
 
 class MpsseTransport : public Transport {

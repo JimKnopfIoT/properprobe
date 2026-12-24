@@ -8,6 +8,9 @@
 #include <QUrl>
 #include <QVariant>
 
+// The first STM32F1 whose debug port can be used, or -1.
+int debuggableChip(const std::vector<properprobe::Device> &chips);
+
 // Questions to an STM32F1 through its debug port: read protection, memory map
 // and memory contents. Only reads.
 class Queries : public QObject {

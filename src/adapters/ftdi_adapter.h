@@ -14,6 +14,7 @@ struct FtdiProfile {
     uint16_t vid, pid;
     int channel;      // 0 = A, 1 = B
     uint16_t gpioValue, gpioDirection;
+    bool imitation = false; // see MpsseConfig
 };
 
 const std::vector<FtdiProfile> &ftdiProfiles();

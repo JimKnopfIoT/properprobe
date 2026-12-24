@@ -27,7 +27,7 @@ Card {
             onClicked: session.rescan()
         }
         PmButton {
-            implicitHeight: 24; accent: Pm5.red; text: qsTr("Reset")
+            implicitHeight: 24; accent: Pm5.orange; text: qsTr("Reset")
             hint: qsTr("JTAG-Reset: alle Chips arbeiten wieder selbst,\ngetriebene Pins werden freigegeben (F8)")
             enabled: !session.busy
             onClicked: session.jtagReset()

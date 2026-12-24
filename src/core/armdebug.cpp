@@ -24,6 +24,7 @@ ArmDebug::ArmDebug(Chain &chain, size_t port) : chain_(chain), port_(port)
 {
     if (port >= chain.devices().size() || chain.devices()[port].irLength != 4)
         throw DebugError("no ARM debug port");
+    keepOn_ = (get(false, CtrlStat) & PowerUp) == PowerUp;
     put(false, CtrlStat, PowerUp | ClearErrors);
     for (int i = 0; (get(false, CtrlStat) & PoweredUp) != PoweredUp; ++i)
         if (i == 100)
@@ -36,7 +37,7 @@ ArmDebug::ArmDebug(Chain &chain, size_t port) : chain_(chain), port_(port)
 ArmDebug::~ArmDebug()
 {
     try {
-        put(false, CtrlStat, ClearErrors);
+        put(false, CtrlStat, keepOn_ ? PowerUp | ClearErrors : ClearErrors);
         get(false, CtrlStat);
     } catch (const std::exception &) {
         // The adapter is gone, or the chip has no power.

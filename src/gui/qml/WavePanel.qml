@@ -119,7 +119,8 @@ Card {
         textFormat: Text.StyledText
         font.pixelSize: 13
         color: Pm5.text
-        text: view.cursorA < 0 ? "<font color='#28c76f'>━</font> " + qsTr("Eingang") + "&nbsp;&nbsp; <font color='#ff8a00'>━</font> " + qsTr("Ausgang")
+        text: view.cursorA < 0 && view.cursorB >= 0 ? qsTr("Klick setzt Cursor A")
+            : view.cursorA < 0 ? "<font color='#28c76f'>━</font> " + qsTr("Eingang") + "&nbsp;&nbsp; <font color='#ff8a00'>━</font> " + qsTr("Ausgang")
                                : view.cursorB < 0 ? qsTr("Umschalt+Klick setzt Cursor B")
                                                   : "B − A = <b>" + root.duration(view.cursorB - view.cursorA) + "</b>"
     }
@@ -235,15 +236,24 @@ Card {
                 property real lastX
                 property real pressX
                 property bool dragging
-                cursorShape: dragging ? Qt.ClosedHandCursor : Qt.CrossCursor
+                property bool onCross
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                hoverEnabled: true
+                cursorShape: dragging ? Qt.ClosedHandCursor : onCross ? Qt.PointingHandCursor : Qt.CrossCursor
                 onPressed: m => { lastX = pressX = m.x; dragging = false }
                 onPositionChanged: m => {
+                    onCross = view.cursorAt(m.x, m.y, true) !== ""
+                    if (!pressed) return
                     if (Math.abs(m.x - pressX) > 5) dragging = true
                     if (dragging) { view.pan(m.x - lastX); lastX = m.x }
                 }
                 onReleased: m => {
-                    if (!dragging) view.placeCursor(m.x, m.y, (m.modifiers & Qt.ShiftModifier) !== 0)
-                    dragging = false
+                    const right = m.button === Qt.RightButton
+                    const hit = view.cursorAt(m.x, m.y, !right)
+                    if (dragging) dragging = false
+                    else if (hit !== "") view.clearCursor(hit === "B")
+                    else if (!right) view.placeCursor(m.x, m.y, (m.modifiers & Qt.ShiftModifier) !== 0)
+                    onCross = view.cursorAt(m.x, m.y, true) !== ""
                 }
                 onWheel: w => {
                     if (w.modifiers & Qt.ControlModifier)
@@ -373,6 +383,7 @@ Card {
         onOpened: { value.forceActiveFocus(); value.selectAll() }
         contentItem: Column {
             spacing: 14
+            HazardStripe { width: parent.width }
             Text { width: parent.width; elide: Text.ElideRight; text: qsTr("Wert für %1").arg(driveDialog.label); color: Pm5.text; font.pixelSize: 16; font.bold: true }
             Field { id: value; width: parent.width; accent: Pm5.red; placeholderText: qsTr("Hex, z. B. 3F"); onAccepted: driveDialog.apply(text) }
             Text {
@@ -394,7 +405,7 @@ Card {
                 spacing: 8
                 PmButton { visible: driveDialog.canZ; text: qsTr("Alle Z"); accent: Pm5.blue; hint: qsTr("Treiber abschalten"); onClicked: driveDialog.apply("Z") }
                 PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: driveDialog.close() }
-                PmButton { text: qsTr("Setzen"); accent: Pm5.red; onClicked: driveDialog.apply(value.text) }
+                PmButton { text: qsTr("Setzen"); risky: true; onClicked: driveDialog.apply(value.text) }
             }
         }
     }

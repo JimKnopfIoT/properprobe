@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     const QCommandLineOption arm("arm", QCoreApplication::translate("main", "Wartet nach dem Verbinden sofort auf den Trigger."));
     const QCommandLineOption chip("chip", QCoreApplication::translate("main", "Zeigt das Gehäuse dieses Chips, der erste ist 0."), "number");
     const QCommandLineOption lang("language", QCoreApplication::translate("main", "Sprache der Oberfläche, nur für diesen Start: de oder en."), "code");
-    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c, device, extest, chips oder den Namen eines Pins."), "window");
+    const QCommandLineOption open("open", QCoreApplication::translate("main", "Öffnet ein Fenster: jtag, query, i2c, danger, device, extest, chips oder den Namen eines Pins."), "window");
     args.addOptions({demo, arm, chip, open, shot, delay, lang});
     args.process(app);
     if (args.isSet(lang) && !Language::known(args.value(lang))) {
@@ -86,7 +86,7 @@ int main(int argc, char **argv)
     QObject *root = engine.rootObjects().first();
     const QString extra = args.value(open);
     // Windows of their own, and dialogs inside the main window.
-    const QStringList windows{"jtag", "query", "i2c"}, dialogs{"device", "extest", "chips"};
+    const QStringList windows{"jtag", "query", "i2c", "danger"}, dialogs{"device", "extest", "chips"};
     QTimer wait; // until the chain and its pins are known
     QObject::connect(&wait, &QTimer::timeout, &app, [&, root] {
         const int pin = session.findPin(extra);
@@ -98,6 +98,8 @@ int main(int argc, char **argv)
                 QMetaObject::invokeMethod(root, "openJtag");
             else if (extra == "i2c")
                 QMetaObject::invokeMethod(root, "openBus");
+            else if (extra == "danger")
+                QMetaObject::invokeMethod(root, "openDanger");
             else if (extra == "query")
                 QMetaObject::invokeMethod(root, "openQuery");
             else

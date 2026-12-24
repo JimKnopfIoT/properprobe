@@ -8,7 +8,8 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
 ![Waveforms of a board starting up](media/waveforms.jpg)
 
 > **Early version.** Tested on real hardware with a J-Link, an Olimex
-> ARM-USB-TINY-H and an STM32F1. Other FTDI based adapters are untested.
+> ARM-USB-TINY-H, a ChipWhisperer Husky and an STM32F1. Other FTDI based
+> adapters are untested.
 
 ## Features
 
@@ -47,9 +48,9 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
   as text
 - JTAG reset and detecting the chain again without losing names and waveforms
 - Watches with `SAMPLE` and leaves chips out with `BYPASS`, so by default it
-  never drives pins. Two exceptions, both only after a warning: driving pins
-  with `EXTEST` (see below) and the query of an STM32F1, which switches on its
-  debug port
+  never interferes. The exceptions all come after a warning: driving pins with
+  `EXTEST`, the red section (both see below) and the query of an STM32F1, which
+  switches on its debug port
 
 ## Screenshots
 
@@ -62,7 +63,7 @@ with made-up chips. The interface is available in English and German.
     <td width="50%"><a href="media/power-loss.jpg"><img src="media/power-loss.jpg" alt="Power loss"></a></td>
   </tr>
   <tr>
-    <td>Triggered when the boot code reaches 2A, with two cursors</td>
+    <td>Triggered when the reset is released, with some time before it</td>
     <td>The board has lost its power, the gap is hatched</td>
   </tr>
   <tr>
@@ -93,6 +94,28 @@ were pressed:
   </tr>
 </table>
 
+An STM32F103RB, read through a ChipWhisperer Husky, while a program loaded into
+its RAM lets the pin PA5 blink:
+
+<table>
+  <tr>
+    <td width="50%"><a href="media/husky-package.jpg"><img src="media/husky-package.jpg" alt="Pins of an STM32F103RB"></a></td>
+    <td width="50%"><a href="media/husky-queries.jpg"><img src="media/husky-queries.jpg" alt="Queries window"></a></td>
+  </tr>
+  <tr>
+    <td>All pins from above, supply and JTAG pins in grey</td>
+    <td>Read protection, memory map and a dump of the RAM</td>
+  </tr>
+  <tr>
+    <td><a href="media/husky-jtag.jpg"><img src="media/husky-jtag.jpg" alt="JTAG log"></a></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td>The JTAG traffic between adapter and chip</td>
+    <td></td>
+  </tr>
+</table>
+
 ## Queries to an STM32F1
 
 The window *Queries* reads the option bytes through the ARM debug port. It
@@ -101,6 +124,29 @@ the debug port of a chip with active read protection locks its flash, also for
 the program running on it: the device may hang until it is switched off and on
 again, with its outputs as they were. Disconnect heaters, motors and the like
 before. The window warns about this before every check.
+
+## The red section: halting the processor, running a program from RAM
+
+Everything that changes the connected device is marked: a red and black
+stripe, and buttons filled in red with a warning sign. The window *Intervene*
+collects these functions. They stay locked until you confirm the warning, and
+are locked again after disconnecting.
+
+For an STM32F1 it can halt the processor, show its registers, resume it, and
+load a program (`.elf`, `.hex`, `.bin`) into RAM and start it, without writing
+to flash. The program has to be built for the start address `0x20000000`, with
+its vector table first; ProperProbe refuses programs built for flash. A reset or
+a power cycle brings back the original program. Chips with active read
+protection are refused.
+
+<img src="media/red-section.jpg" alt="The red section, still locked" width="50%">
+
+While the original program stands still, nothing controls the device:
+disconnect heaters, motors, power supplies and the like first. A halted
+processor resumes when you disconnect in the program, but not if you just
+unplug the adapter.
+
+Tested on an STM32F103RB with an Olimex ARM-USB-TINY-H and a ChipWhisperer Husky.
 
 ## Driving pins (EXTEST)
 
@@ -144,6 +190,16 @@ numbers and can be changed by hand. Rectangular packages are drawn as squares.
 SEGGER J-Link, and FTDI based adapters in MPSSE mode: Olimex ARM-USB-TINY(-H) and ARM-USB-OCD(-H),
 TUMPA, ChipWhisperer Husky, and FT2232D/H boards.
 
+A ChipWhisperer Husky has to be switched to MPSSE mode after each connection,
+with its own Python software: `scope.enable_MPSSE(husky_userio="jtag")`. The
+upper header then is laid out like a 20-pin JTAG connector (TDI = D7, TMS = D6,
+TCK = D5, TDO = D3), but its pin 1 supplies 3.3 V and must not be connected to a
+powered board. The clock is fixed at about 500 kHz, too slow for recording I²C.
+Its firmware 1.8.0, which comes with ChipWhisperer 7.0.0, switches to this mode
+but does not process any command in it, so JTAG does not work with it. Tested
+with a build of 1.8.0 in which the main loop calls `MPSSE_main_sendrecv_byte()`
+again.
+
 ## Build
 
 Needs CMake, a C++20 compiler, Qt 6.8 or later, the Qt Linguist tools,
@@ -185,7 +241,8 @@ the top right of the start page, or for one start with `--language en`.
 | click, `Shift`+click | cursor A, cursor B |
 | `←`, `→` | previous, next edge of the clicked waveform, or of all |
 | `G` | go to a time |
-| `Esc` | remove the cursors, close the package view |
+| `✕` in its label, right click on it | remove one cursor |
+| `Esc` | remove both cursors, close the package view |
 | `Ctrl+F`, `F3` | search |
 | `Ctrl+S`, `Ctrl+O` | save and open a project |
 | `F2` | detect the chain again |

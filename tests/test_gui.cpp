@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 JimKnopfIoT
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "fake_stm32.h"
 #include "items.h"
 #include "packageview.h"
 #include "simchain.h"
@@ -8,6 +9,10 @@
 #include <cmath>
 
 #include <QPainter>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -135,6 +140,28 @@ private slots:
         QImage image(800, 600, QImage::Format_RGB32);
         QPainter p(&image);
         view.paint(&p);
+
+        // Each cursor can be removed on its own.
+        const double a = (edge - view.start()) / view.span() * 800, b = a > 400 ? a - 200 : a + 200, below = WaveView::AxisHeight + 50;
+        view.placeCursor(b, 0, true);
+        QCOMPARE(view.cursorAt(a + 3, below, false), "A");
+        QCOMPARE(view.cursorAt(b - 3, below, false), "B");
+        QCOMPARE(view.cursorAt(b - 3, below, true), "");
+        QCOMPARE(view.cursorAt((a + b) / 2, below, false), "");
+        double cross = b; // right of the text
+        while (cross < 800 && view.cursorAt(cross, 14, true).isEmpty())
+            ++cross;
+        QCOMPARE(view.cursorAt(cross, 14, true), "B");
+        view.clearCursor(true);
+        QCOMPARE(view.cursorB(), -1.0);
+        QCOMPARE(view.cursorAt(cross, 14, true), "");
+        QCOMPARE(view.cursorA(), edge);
+        view.placeCursor(b, 0, true);
+        view.clearCursor(false);
+        QVERIFY(view.cursorA() < 0 && view.cursorB() >= 0 && s.valueTime() < 0);
+        view.clearCursors();
+        view.placeCursor(a + 4, WaveView::AxisHeight + 5, false);
+        QCOMPARE(view.cursorA(), edge);
 
         QTemporaryDir dir;
         s.exportVcd(QUrl::fromLocalFile(dir.filePath("a.vcd")));
@@ -745,6 +772,193 @@ private slots:
         QTRY_COMPARE(s.status(), "Kette neu eingelesen");
         QCOMPARE(s.pinLabel(s.findPin("LUEFTER")), "LUEFTER");
         QCOMPARE(s.waves()->count(), waves);
+    }
+
+    void processorControl()
+    {
+        FakeStm32 *chip = nullptr;
+        std::vector<Device> devices(2);
+        devices[0].idcode = 0x3ba00477, devices[0].irLength = 4;
+        devices[1].idcode = 0x16410041, devices[1].irLength = 5;
+        Worker worker;
+        Danger d(worker, [&] { return devices; });
+        const auto connectChip = [&] {
+            auto t = std::make_unique<FakeStm32>();
+            chip = t.get();
+            chip->memory = {{0xe0042000, 0x20036410}, {0xe0042004, 0}, {0x4002201c, 0x03fffffc}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080}};
+            worker.post([&worker, p = t.release()] {
+                worker.open(std::unique_ptr<Transport>(p));
+                worker.chain()->detect();
+                worker.chain()->setIrLength(0, 4);
+                worker.chain()->setIrLength(1, 5);
+            });
+        };
+        const auto inWorker = [&](std::function<void()> f) {
+            std::atomic<bool> done = false;
+            worker.post([&] { f(); done = true; });
+            QTRY_VERIFY(done);
+        };
+        connectChip();
+        QVERIFY(d.available());
+
+        d.halt(); // locked
+        QVERIFY(!d.busy());
+        inWorker([&] { QCOMPARE(chip->writesToMemory, 0); });
+
+        d.setUnlocked(true);
+        d.halt();
+        QTRY_COMPARE(d.state(), "halted");
+        QCOMPARE(d.registers().size(), 17);
+        d.setUnlocked(false); // not while the processor stands still
+        QVERIFY(d.unlocked());
+        d.resume();
+        QTRY_COMPARE(d.state(), "off");
+        inWorker([&] { QVERIFY(!chip->halted && !chip->debug); });
+
+        QTemporaryDir dir;
+        const auto write = [&](const QString &name, uint32_t entry) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QByteArray b;
+            for (uint32_t w : {0x20005000u, entry, 0xe7fee7feu, 0u})
+                for (int i = 0; i < 4; ++i)
+                    b.append(char(w >> (8 * i)));
+            f.write(b);
+        };
+        write("flash.bin", 0x08000101);
+        write("ram.bin", 0x20000009);
+        d.openFile(QUrl::fromLocalFile(dir.filePath("flash.bin")));
+        QVERIFY(!d.fileUsable());
+        d.openFile(QUrl::fromLocalFile(dir.filePath("ram.bin")));
+        QVERIFY(d.fileUsable());
+
+        inWorker([&] { chip->badRam = false; chip->locked = true; chip->memory[0x4002201c] = 0x03fffffe; });
+        const int resets = chip->resets;
+        for (int i = 0; i < 3; ++i) {
+            i == 0 ? d.runFile() : i == 1 ? d.halt() : d.restart();
+            QTRY_VERIFY(!d.busy());
+            QCOMPARE(d.state(), "off");
+            QVERIFY(d.message().contains("RDP"));
+            inWorker([&] { QVERIFY(!chip->halted); QCOMPARE(chip->resets, resets); });
+        }
+        inWorker([&] { chip->locked = false; chip->memory[0x4002201c] = 0x03fffffc; });
+
+        d.runFile();
+        QTRY_COMPARE(d.state(), "ram");
+        inWorker([&] { chip->halted = true; }); // a breakpoint
+        QTRY_COMPARE(d.state(), "ramHalted");
+        d.resume();
+        QTRY_COMPARE(d.state(), "ram");
+        inWorker([&] { chip->reset(); }); // on its own
+        QTRY_COMPARE(d.state(), "off");
+        inWorker([&] { QVERIFY(!chip->debug); });
+
+        // Disconnecting lets the processor go on.
+        d.halt();
+        QTRY_COMPARE(d.state(), "halted");
+        std::atomic<int> after = -1;
+        inWorker([&] { chip->after = &after; });
+        worker.post([&] { worker.close(); });
+        d.disconnected();
+        QCOMPARE(d.state(), "off");
+        QVERIFY(!d.unlocked());
+        QTRY_COMPARE(after.load(), 0);
+    }
+
+    // The windows must hear of the chip once its file has settled the lengths.
+    void chipBecomesUsable()
+    {
+        QFile alpha(TEST_DATA "/alpha.bsd");
+        QVERIFY(alpha.open(QIODevice::ReadOnly));
+        const QByteArray text = alpha.readAll().replace("\"0010000010100001\" & \"00001101110\"", "\"0110010000010000\" & \"00000100000\"");
+        QTemporaryDir dir;
+        QFile f(dir.filePath("stm32.bsd"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(text);
+        f.close();
+        const auto bsdl = std::make_shared<properprobe::Bsdl>(properprobe::loadBsdl(f.fileName().toStdString()));
+        Session s;
+        s.connectChain("sim", {}, 1e6, "Sim", [&](Worker &) -> std::unique_ptr<properprobe::Transport> {
+            auto sim = std::make_unique<properprobe::SimChain>();
+            sim->add(bsdl).idcode = 0x3BA00477;
+            sim->add(bsdl).idcode = 0x16410041;
+            return sim;
+        });
+        QTRY_COMPARE(s.state(), "ready");
+        auto *q = qobject_cast<Queries *>(s.queries());
+        auto *d = qobject_cast<Danger *>(s.danger());
+        bool query = false, danger = false; // what a window shows
+        connect(q, &Queries::changed, this, [&] { query = q->available(); });
+        connect(d, &Danger::changed, this, [&] { danger = d->available(); });
+        s.assignBsdl(1, QUrl::fromLocalFile(f.fileName()));
+        QTRY_VERIFY(danger);
+        QVERIFY(query);
+        disconnect(q, nullptr, this, nullptr);
+        disconnect(d, nullptr, this, nullptr);
+    }
+
+    // The real window lists all parts of the memory over its full width.
+    void memoryMapIsShown()
+    {
+        QTemporaryDir dir;
+        for (const QString &name : QDir(QML_DIR).entryList({"*.qml"}))
+            QVERIFY(QFile::copy(QML_DIR "/" + name, dir.filePath(name)));
+        QFile types(dir.filePath("qmldir"));
+        QVERIFY(types.open(QIODevice::WriteOnly));
+        types.write("singleton Pm5 1.0 Pm5.qml\n");
+        types.close();
+
+        std::vector<Device> devices(2);
+        devices[0].idcode = 0x3ba00477, devices[0].irLength = 4;
+        devices[1].idcode = 0x16410041, devices[1].irLength = 5;
+        Worker worker;
+        Queries q(worker, [&] { return devices; });
+        worker.post([&worker] {
+            auto chip = std::make_unique<FakeStm32>();
+            chip->memory = {{0xe0042000, 0x20036410}, {0x4002201c, 0x03fffffc}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080}};
+            worker.open(std::move(chip));
+            worker.chain()->detect();
+            worker.chain()->setIrLength(0, 4);
+            worker.chain()->setIrLength(1, 5);
+        });
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("session", QVariantMap{{"queries", QVariant::fromValue<QObject *>(&q)}});
+        engine.load(QUrl::fromLocalFile(dir.filePath("QueryWindow.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->show();
+        q.check();
+        QTRY_COMPARE(q.protection(), "off");
+        const std::function<int(QQuickItem *)> rows = [&](QQuickItem *item) {
+            int n = item->objectName() == "region" && item->isVisible() && item->width() > window->width() / 2;
+            for (QQuickItem *child : item->childItems())
+                n += rows(child);
+            return n;
+        };
+        QCOMPARE(q.regions().size(), 6);
+        QTRY_COMPARE(rows(window->contentItem()), 6);
+    }
+
+    // A cursor ahead of the recording shows values as soon as it gets there.
+    void cursorAheadOfRecording()
+    {
+        Session s;
+        s.openDemo();
+        QTRY_COMPARE(s.state(), "running");
+        QTRY_VERIFY(s.waves()->count() > 0 && s.capture().end() > 0);
+        const auto value = [&] { return s.waves()->data(s.waves()->index(0), WaveModel::ValueRole).toString(); };
+        QString shown; // what the interface has read last
+        connect(s.waves(), &QAbstractItemModel::dataChanged, this, [&](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+            if (roles.isEmpty() || roles.contains(WaveModel::ValueRole))
+                shown = value();
+        });
+        const double t = s.capture().end() + 0.4;
+        s.setValueTime(t);
+        QCOMPARE(shown, "–");
+        QTRY_VERIFY(s.capture().end() > t + 0.1);
+        QVERIFY(shown == "0" || shown == "1" || shown == "Z");
+        QCOMPARE(shown, value());
     }
 
     // Opening and closing in quick succession must not hang or crash.

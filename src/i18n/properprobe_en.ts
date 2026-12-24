@@ -193,6 +193,164 @@ driven pins are released (F8)</translation>
     </message>
 </context>
 <context>
+    <name>Danger</name>
+    <message>
+        <source>Der Ausleseschutz (RDP) ist aktiv. Das Gerät jetzt aus- und einschalten, sonst kann sein Programm hängen bleiben.</source>
+        <translation>Read protection (RDP) is active. Switch the device off and on now, otherwise its program may hang.</translation>
+    </message>
+    <message>
+        <source>Prozessor steht</source>
+        <translation>Processor halted</translation>
+    </message>
+    <message>
+        <source>Programm im RAM</source>
+        <translation>Program in RAM</translation>
+    </message>
+    <message>
+        <source>RAM-Programm steht</source>
+        <translation>RAM program halted</translation>
+    </message>
+    <message>
+        <source>Abgestürzt</source>
+        <translation>Crashed</translation>
+    </message>
+    <message>
+        <source>Originalprogramm</source>
+        <translation>Original program</translation>
+    </message>
+    <message>
+        <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
+        <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
+    </message>
+    <message>
+        <source>Nicht möglich: %1</source>
+        <translation>Not possible: %1</translation>
+    </message>
+    <message>
+        <source>Der Chip wurde neu gestartet, das Originalprogramm läuft wieder.</source>
+        <translation>The chip was restarted, the original program is running again.</translation>
+    </message>
+    <message>
+        <source>Dieses Programm ist für den Flash gebaut. Für das RAM muss es mit der Startadresse 0x20000000 gebaut werden.</source>
+        <translation>This program is built for flash. To run from RAM it must be built for the start address 0x20000000.</translation>
+    </message>
+    <message>
+        <source>Das Programm braucht Speicher außerhalb des RAM.</source>
+        <translation>The program needs memory outside the RAM.</translation>
+    </message>
+    <message>
+        <source>Am Anfang steht keine gültige Vektortabelle mit Stack und Startadresse im RAM.</source>
+        <translation>It does not begin with a valid vector table with stack and start address in RAM.</translation>
+    </message>
+    <message>
+        <source>Das Programm passt nicht in das RAM dieses Chips.</source>
+        <translation>The program does not fit into the RAM of this chip.</translation>
+    </message>
+    <message>
+        <source>Die Datei ist keine lesbare ELF-, HEX- oder BIN-Datei.</source>
+        <translation>The file is not a readable ELF, HEX or BIN file.</translation>
+    </message>
+    <message>
+        <source>%1, %2 Byte ab %3, Start bei %4, Stack ab %5</source>
+        <translation>%1, %2 bytes from %3, starts at %4, stack from %5</translation>
+    </message>
+</context>
+<context>
+    <name>DangerWindow</name>
+    <message>
+        <source>Eingriffe</source>
+        <translation>Intervene</translation>
+    </message>
+    <message>
+        <source>Programm für das RAM wählen</source>
+        <translation>Choose a program for the RAM</translation>
+    </message>
+    <message>
+        <source>Programme (*.elf *.axf *.hex *.bin)</source>
+        <translation>Programs (*.elf *.axf *.hex *.bin)</translation>
+    </message>
+    <message>
+        <source>Alle Dateien (*)</source>
+        <translation>All files (*)</translation>
+    </message>
+    <message>
+        <source>Roter Bereich</source>
+        <translation>Red section</translation>
+    </message>
+    <message>
+        <source>Alles hier greift in das laufende Gerät ein. Steht sein Programm, regelt niemand mehr Temperatur, Drehzahl oder Spannung. &lt;b&gt;Heizungen, Motoren, Netzteile und Ähnliches vorher abklemmen.&lt;/b&gt;</source>
+        <translation>Everything here interferes with the running device. While its program stands still, nothing controls temperature, speed or voltage. &lt;b&gt;Disconnect heaters, motors, power supplies and the like first.&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Bei einem STM32F1 mit aktivem Ausleseschutz (RDP) kann schon der erste Zugriff sein Programm bis zum Aus- und Einschalten hängen lassen.</source>
+        <translation>On an STM32F1 with active read protection (RDP), the first access alone can hang its program until it is switched off and on.</translation>
+    </message>
+    <message>
+        <source>Rot gefüllte Knöpfe mit Warnzeichen verändern etwas am Gerät. In den Flash schreibt ProperProbe nicht.</source>
+        <translation>Buttons filled in red with a warning sign change something on the device. ProperProbe does not write to flash.</translation>
+    </message>
+    <message>
+        <source>Verstanden, Eingriffe bis zum Trennen freigeben</source>
+        <translation>Understood, unlock until disconnected</translation>
+    </message>
+    <message>
+        <source>Prozessor</source>
+        <translation>Processor</translation>
+    </message>
+    <message>
+        <source>Geht nur mit einem STM32F1, dem seine BSDL-Datei zugeordnet ist.</source>
+        <translation>Only works with an STM32F1 that has its BSDL file assigned.</translation>
+    </message>
+    <message>
+        <source>Anhalten</source>
+        <translation>Halt</translation>
+    </message>
+    <message>
+        <source>Ausgänge bleiben, wie sie gerade sind</source>
+        <translation>Outputs stay as they are</translation>
+    </message>
+    <message>
+        <source>Weiterlaufen</source>
+        <translation>Resume</translation>
+    </message>
+    <message>
+        <source>Reset, zurück zum Original</source>
+        <translation>Reset, back to the original</translation>
+    </message>
+    <message>
+        <source>Startet das Programm im Flash neu</source>
+        <translation>Restarts the program in flash</translation>
+    </message>
+    <message>
+        <source>Beim Trennen läuft ein angehaltener Prozessor weiter. Zieht man den Adapter einfach ab, bleibt er stehen, bis das Gerät aus- und eingeschaltet wird.</source>
+        <translation>A halted processor resumes when you disconnect. If you just unplug the adapter, it stays halted until the device is switched off and on.</translation>
+    </message>
+    <message>
+        <source>Programm ins RAM laden</source>
+        <translation>Load a program into RAM</translation>
+    </message>
+    <message>
+        <source>Der Chip wird zurückgesetzt und startet dann das gewählte Programm. Der Flash bleibt unberührt, solange dieses Programm nicht selbst hineinschreibt. Nach einem Reset oder dem Einschalten läuft wieder das Original.</source>
+        <translation>The chip is reset and then starts the chosen program. The flash stays untouched unless that program writes to it. After a reset or power-up the original runs again.</translation>
+    </message>
+    <message>
+        <source>Datei wählen …</source>
+        <translation>Choose file …</translation>
+    </message>
+    <message>
+        <source>Laden und starten</source>
+        <translation>Load and start</translation>
+    </message>
+    <message>
+        <source>Pins treiben (EXTEST)</source>
+        <translation>Drive pins (EXTEST)</translation>
+    </message>
+    <message>
+        <source>ProperProbe bestimmt dann alle Pins eines Chips, nicht mehr sein Programm. Vorher kommt noch eine Abfrage.</source>
+        <translation>ProperProbe then controls all pins of a chip, not its program. You are asked again first.</translation>
+    </message>
+</context>
+<context>
     <name>DeviceDialog</name>
     <message>
         <source>Position</source>
@@ -360,6 +518,16 @@ but not the recording (Ctrl+S)</translation>
     <message>
         <source>Trennen</source>
         <translation>Disconnect</translation>
+    </message>
+    <message>
+        <source>Eingriffe</source>
+        <translation>Intervene</translation>
+    </message>
+    <message>
+        <source>Roter Bereich: alles, was das Gerät verändert,
+z. B. Prozessor anhalten oder ein Programm ins RAM laden</source>
+        <translation>Red section: everything that changes the device,
+e.g. halting the processor or loading a program into RAM</translation>
     </message>
 </context>
 <context>
@@ -1024,6 +1192,10 @@ The recording has short gaps meanwhile.</translation>
         <translation>The adapter does not answer</translation>
     </message>
     <message>
+        <source>Der ChipWhisperer ist nicht im MPSSE-Modus, zuerst mit seiner eigenen Software einschalten</source>
+        <translation>The ChipWhisperer is not in MPSSE mode, switch it on with its own software first</translation>
+    </message>
+    <message>
         <source>Das Board hat keine Spannung (VTref am J-Link)</source>
         <translation>The board has no power (VTref on the J-Link)</translation>
     </message>
@@ -1261,6 +1433,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Die BSDL-Datei von Chip %1 kennt kein EXTEST</source>
         <translation>The BSDL file of chip %1 has no EXTEST</translation>
+    </message>
+    <message>
+        <source>Zuerst im roten Bereich zurück zum Originalprogramm</source>
+        <translation>Go back to the original program in the red section first</translation>
     </message>
     <message>
         <source>Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, Reset (F8) oder Trennen</source>
@@ -1559,6 +1735,10 @@ The recording has short gaps meanwhile.</translation>
         <translation>Seconds before the trigger</translation>
     </message>
     <message>
+        <source>Klick setzt Cursor A</source>
+        <translation>Click sets cursor A</translation>
+    </message>
+    <message>
         <source>Eingang</source>
         <translation>Input</translation>
     </message>
@@ -1724,8 +1904,8 @@ Click ∿ in the pin list or choose “Show all”.</translation>
         <translation>Language of the interface, only for this start: de or en.</translation>
     </message>
     <message>
-        <source>Öffnet ein Fenster: jtag, query, i2c, device, extest, chips oder den Namen eines Pins.</source>
-        <translation>Opens a window: jtag, query, i2c, device, extest, chips or the name of a pin.</translation>
+        <source>Öffnet ein Fenster: jtag, query, i2c, danger, device, extest, chips oder den Namen eines Pins.</source>
+        <translation>Opens a window: jtag, query, i2c, danger, device, extest, chips or the name of a pin.</translation>
     </message>
     <message>
         <source>Unbekannte Sprache, möglich sind de und en.</source>

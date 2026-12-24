@@ -17,14 +17,15 @@ Queries::Queries(Worker &worker, std::function<std::vector<Device>()> chips) : w
     connect(this, &Queries::received, this, &Queries::onReceived);
 }
 
-int Queries::device() const
+int debuggableChip(const std::vector<Device> &chips)
 {
-    const auto chips = chips_();
     for (size_t i = 0; i < chips.size(); ++i)
         if (stm32F1DebugPort(chips, i) >= 0 && chips[i].irLength > 0)
             return int(i);
     return -1;
 }
+
+int Queries::device() const { return debuggableChip(chips_()); }
 
 void Queries::reset()
 {

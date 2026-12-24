@@ -50,6 +50,10 @@ public:
     // Snaps to an edge of the row under the mouse.
     Q_INVOKABLE void placeCursor(double x, double y, bool second);
     Q_INVOKABLE void clearCursors();
+    Q_INVOKABLE void clearCursor(bool second);
+    // The cursor whose label or line is there: "A", "B" or "". With onlyCross
+    // only the cross in the label counts.
+    Q_INVOKABLE QString cursorAt(double x, double y, bool onlyCross) const;
     // Moves cursor A to the next or previous edge, of the clicked row or of
     // all rows, and brings it into view. False if there is none.
     Q_INVOKABLE bool jumpEdge(bool forward);
@@ -61,6 +65,8 @@ signals:
     void viewChanged();
 private:
     void onTick();
+    QString cursorText(bool second) const;
+    QRectF cursorLabel(bool second) const; // empty if it is out of view
     double toX(double t) const { return (t - start_) / span_ * width(); }
     double toTime(double x) const { return start_ + x / width() * span_; }
     void paintBus(QPainter *p, const std::vector<int> &tracks, bool output, double top);

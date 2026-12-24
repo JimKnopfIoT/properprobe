@@ -24,6 +24,12 @@ ApplicationWindow {
     BusWindow { id: busWindow; objectName: "i2c" }
     QueryWindow { id: queryWindow; objectName: "query" }
     JtagWindow { id: jtagWindow; objectName: "jtag" }
+    DangerWindow {
+        id: dangerWindow
+        objectName: "danger"
+        onExtest: d => { window.raise(); window.requestActivate(); extestDialog.ask(d) }
+    }
+    function openDanger() { dangerWindow.show() }
     function openLine(pin) { lineWindow.show(pin) }
     function openBus() { busWindow.show() }
     function openQuery() { queryWindow.show() }
@@ -35,7 +41,7 @@ ApplicationWindow {
         else if (name === "extest") extestDialog.ask(d)
         else if (name === "chips") { chip = d; packagePanel.all = true }
     }
-    onClosing: { lineWindow.close(); jtagWindow.close(); queryWindow.close(); busWindow.close() }
+    onClosing: { lineWindow.close(); jtagWindow.close(); queryWindow.close(); busWindow.close(); dangerWindow.close() }
 
     StartPage {
         anchors.fill: parent
@@ -60,6 +66,7 @@ ApplicationWindow {
             onShowJtag: window.openJtag()
             onShowQueries: window.openQuery()
             onShowBus: window.openBus()
+            onShowDanger: window.openDanger()
         }
         RowLayout {
             spacing: 12
@@ -173,6 +180,7 @@ ApplicationWindow {
         background: Card { accent: Pm5.red; color: Pm5.popup }
         contentItem: Column {
             spacing: 14
+            HazardStripe { width: parent.width }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
                 text: qsTr("Chip %1 soll seine Pins treiben (EXTEST)").arg(extestDialog.device)
@@ -188,24 +196,13 @@ ApplicationWindow {
                 color: Pm5.dim; font.pixelSize: 12
                 text: qsTr("• Der Chip reagiert nicht mehr auf seine Eingänge, die Schaltung bleibt im jetzigen Zustand stehen.\n• Ein Ausgang, der gegen einen anderen treibt, kann Bauteile zerstören. Vorher den Schaltplan prüfen.\n• Heizungen, Motoren, Netzteile und Ähnliches vorher abklemmen.\n• Schnelles Abtasten, Signalerkennung, I²C-Mitschnitt und Abfragen sind solange gesperrt.\n• Zurück: Beobachten wählen, Reset (F8), Trennen oder Board aus- und einschalten.")
             }
-            CheckBox {
-                id: understood
-                text: qsTr("Verstanden, die Schaltung verträgt das")
-                indicator: Rectangle {
-                    x: understood.leftPadding; anchors.verticalCenter: parent.verticalCenter
-                    width: 20; height: 20; radius: 6
-                    color: understood.checked ? Pm5.alpha(Pm5.red, 0.3) : "transparent"
-                    border.color: Pm5.red
-                    Text { anchors.centerIn: parent; visible: understood.checked; text: "✓"; color: Pm5.red; font.pixelSize: 14; font.bold: true }
-                }
-                contentItem: Text { leftPadding: understood.indicator.width + 10; text: understood.text; color: Pm5.text; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
-            }
+            RiskCheck { id: understood; text: qsTr("Verstanden, die Schaltung verträgt das") }
             Row {
                 anchors.right: parent.right
                 spacing: 8
                 PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: extestDialog.close() }
                 PmButton {
-                    text: qsTr("Pins übernehmen"); accent: Pm5.red
+                    text: qsTr("Pins übernehmen"); risky: true
                     enabled: understood.checked
                     onClicked: { session.setInstruction(extestDialog.device, "EXTEST"); extestDialog.close() }
                 }

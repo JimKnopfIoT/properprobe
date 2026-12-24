@@ -20,7 +20,7 @@ Window {
     FileDialog { id: target; title: qsTr("Abzug speichern"); fileMode: FileDialog.SaveFile; defaultSuffix: "bin"; nameFilters: [qsTr("Binärdatei (*.bin)")]; onAccepted: root.q.save(selectedFile) }
 
     Column {
-        id: top
+        id: content
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
         spacing: 12
         Card {
@@ -66,10 +66,11 @@ Window {
             model: root.q.regions
             Rectangle {
                 id: region
+                objectName: "region"
                 required property var modelData
                 required property int index
                 readonly property color accent: modelData.readable ? Pm5.green : modelData.size > 0 ? Pm5.red : Pm5.grey
-                width: top.width; height: 34; radius: 10
+                width: content.width; height: 34; radius: 10
                 color: Pm5.alpha(accent, 0.07); border.color: Pm5.alpha(accent, 0.4)
                 Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: region.modelData.start; color: Pm5.blue; font.family: "monospace"; font.pixelSize: 12 }
                 Text { x: 110; anchors.verticalCenter: parent.verticalCenter; text: region.modelData.name; color: Pm5.text; font.pixelSize: 13 }
@@ -95,7 +96,7 @@ Window {
         }
     }
     ListView {
-        anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: parent.bottom; margins: 16; topMargin: 8 }
+        anchors { left: parent.left; right: parent.right; top: content.bottom; bottom: parent.bottom; margins: 16; topMargin: 8 }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.q.dumpRows

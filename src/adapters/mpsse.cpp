@@ -16,10 +16,12 @@ constexpr uint8_t BitsOut = 0x1b, BitsInOut = 0x3b;
 constexpr uint8_t TmsOut = 0x4b, TmsInOut = 0x6b;
 constexpr uint8_t SetLow = 0x80, SetHigh = 0x82, LoopbackOff = 0x85, SetDivisor = 0x86, SendNow = 0x87;
 constexpr uint8_t Divide5Off = 0x8a, ThreePhaseOff = 0x8d, AdaptiveOff = 0x97;
+constexpr uint8_t ReadLow = 0x81;
 constexpr uint8_t BadCommand = 0xaa, BadCommandReply = 0xfa;
 
 constexpr uint16_t PinTck = 0x01, PinTdi = 0x02, PinTdo = 0x04, PinTms = 0x08;
 constexpr size_t MaxOut = 4096;
+constexpr double ImitationHz = 500e3; // about, according to its manual
 
 } // namespace
 
@@ -40,6 +42,12 @@ MpsseTransport::MpsseTransport(std::unique_ptr<ByteIo> io, const MpsseConfig &cf
 
 void MpsseTransport::synchronize()
 {
+    if (cfg_.imitation) {
+        io_->write({ReadLow});
+        if (io_->read(1) != Bytes{0}) // it never tells the real levels
+            throw TransportError("adapter does not answer like a ChipWhisperer in MPSSE mode");
+        return;
+    }
     // An invalid command must be answered with its echo.
     io_->write({BadCommand, SendNow});
     const Bytes r = io_->read(2);
@@ -51,6 +59,8 @@ double MpsseTransport::setFrequency(double hz)
 {
     if (!(hz > 0))
         throw TransportError("TCK frequency must be positive");
+    if (cfg_.imitation)
+        return ImitationHz;
     const double half = (cfg_.highSpeed ? 60e6 : 12e6) / 2;
     // The small margin keeps exact dividers from being rounded up.
     const double div = std::clamp(std::ceil(half / hz - 1e-9) - 1, 0.0, 65535.0);
@@ -113,7 +123,8 @@ void MpsseTransport::clock(const Bits &tms, const Bits &tdi, Bits *tdo)
             const bool data = tdi[i] != 0;
             uint8_t v = data ? 0x80 : 0;
             size_t len = 0;
-            while (len < 6 && i < n && (tdi[i] != 0) == data) {
+            const size_t most = tdo && cfg_.imitation ? 1 : 6;
+            while (len < most && i < n && (tdi[i] != 0) == data) {
                 heldTms_ = tms[i] ? 1 : 0;
                 v = uint8_t(v | (heldTms_ << len));
                 ++len;
@@ -135,7 +146,7 @@ void MpsseTransport::flush(Bits *tdo)
 {
     if (out_.empty())
         return;
-    if (replyBytes_)
+    if (replyBytes_ && !(cfg_.imitation && replyBytes_ == cfg_.maxResponse))
         out_.push_back(SendNow);
     const bool large = replyBytes_ && (out_.size() > MaxOut + 1 || replyBytes_ > cfg_.maxResponse);
     Bytes in;
