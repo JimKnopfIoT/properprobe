@@ -167,7 +167,24 @@ ProperProbe is killed then, the device stays in that mode; the next search ends 
 Tested on an STM32F103RB with a JTAGulator of revision B: finding JTAG and UART,
 recording, and loading a program into the RAM of the chip.
 
-<img src="media/pin-search.jpg" alt="Pins found on an STM32F103RB" width="80%">
+<table>
+  <tr>
+    <td width="50%"><a href="media/pin-search.jpg"><img src="media/pin-search.jpg" alt="JTAG pins found"></a></td>
+    <td width="50%"><a href="media/jtagulator-uart.jpg"><img src="media/jtagulator-uart.jpg" alt="UART found"></a></td>
+  </tr>
+  <tr>
+    <td>JTAG found, with the way to move the wires to an Olimex</td>
+    <td>UART found, with a line the board has sent</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="media/jtagulator-package.jpg"><img src="media/jtagulator-package.jpg" alt="Pins of an STM32F103RB"></a></td>
+    <td width="50%"><a href="media/jtagulator-waveforms.jpg"><img src="media/jtagulator-waveforms.jpg" alt="Waveforms of a blinking pin"></a></td>
+  </tr>
+  <tr>
+    <td>Connected with the JTAGulator, 21 samples per second</td>
+    <td>A program loaded into the RAM through the JTAGulator lets PA5 blink</td>
+  </tr>
+</table>
 
 ## New firmware for a JTAGulator or Husky
 
@@ -282,13 +299,13 @@ How often they read all pins, measured with an STM32F1:
 
 | Adapter | Samples per second | JTAG clock | I²C recording |
 |---|---|---|---|
+| SEGGER J-Link | about 3300 to 3700 | 6 to 15 MHz | up to about 10 kHz |
 | Olimex ARM-USB-TINY-H | about 3300 to 3500 | 6 to 15 MHz | up to about 100 kHz |
 | ChipWhisperer Husky | about 700 | fixed, about 500 kHz | too slow |
 | JTAGulator | about 21 | set by its firmware | too slow |
-| SEGGER J-Link | not measured | adjustable | up to about 10 kHz |
 
-The Olimex was measured on another board than the other two, so the numbers only
-show the order of magnitude. Longer chains are slower.
+At 1 MHz, the setting on the start page, the J-Link reaches about 1900. Not all
+adapters were measured on the same board, so small differences mean nothing. Longer chains are slower.
 
 A ChipWhisperer Husky has to be switched to MPSSE mode after each connection,
 with its own Python software: `scope.enable_MPSSE(husky_userio="jtag")`. The
