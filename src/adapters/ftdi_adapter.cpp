@@ -3,11 +3,14 @@
 
 #include "ftdi_adapter.h"
 
+#include "husky.h"
+
 #include <ftdi.h>
 #include <libusb.h>
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 
 namespace properprobe {
 namespace {
@@ -191,7 +194,8 @@ private:
             throw TransportError("adapter does not answer");
         throw TransportError("cannot " + what + ": " + (r < 0 ? libusb_strerror(libusb_error(r)) : "incomplete"));
     }
-    void open(const FtdiProfile &p, const std::string &serial)
+    // Opens the first fitting device; an error of libusb if there is none.
+    int find(const FtdiProfile &p, const std::string &serial)
     {
         libusb_device **list = nullptr;
         const ssize_t n = libusb_get_device_list(usb_, &list);
@@ -207,18 +211,42 @@ private:
             unsigned char text[128] = "";
             libusb_get_string_descriptor_ascii(dev_, d.iSerialNumber, text, sizeof text);
             if (!serial.empty() && serial != reinterpret_cast<const char *>(text)) {
-                libusb_close(dev_);
-                dev_ = nullptr;
+                forget();
                 error = LIBUSB_ERROR_NO_DEVICE;
             }
         }
         if (n >= 0)
             libusb_free_device_list(list, 1);
-        if (!dev_)
-            fail(error, std::string("open ") + p.name);
+        return dev_ ? 0 : error;
+    }
+    void forget()
+    {
+        if (dev_)
+            libusb_close(dev_);
+        dev_ = nullptr;
+    }
+    bool mpsseOn()
+    {
         unsigned char on = 0;
-        if (libusb_control_transfer(dev_, 0xc1, 0x22, 0x42, 0, &on, 1, 1000) != 1 || on != 1 || !findEndpoints())
-            throw TransportError("the ChipWhisperer is not in MPSSE mode, switch it on with its own software first");
+        return libusb_control_transfer(dev_, 0xc1, 0x22, 0x42, 0, &on, 1, 1000) == 1 && on == 1 && findEndpoints();
+    }
+    void open(const FtdiProfile &p, const std::string &serial)
+    {
+        if (const int r = find(p, serial); r < 0)
+            fail(r, std::string("open ") + p.name);
+        if (!mpsseOn()) {
+            switchHuskyToJtag(dev_);
+            forget();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+            for (;;) { // it comes back as a new device, and needs its access rights first
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                if (find(p, serial) == 0 && mpsseOn())
+                    break;
+                forget();
+                if (std::chrono::steady_clock::now() > deadline)
+                    throw TransportError("the Husky did not come back in JTAG mode");
+            }
+        }
         libusb_set_auto_detach_kernel_driver(dev_, 1);
         if (const int r = libusb_claim_interface(dev_, Interface); r < 0)
             fail(r, "claim the interface");

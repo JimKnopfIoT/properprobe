@@ -37,7 +37,7 @@ class PosixPort : public SerialLine {
 public:
     PosixPort(const std::string &path, int baud)
     {
-        if (baud != 115200)
+        if (baud != 115200 && baud != 1200)
             throw TransportError("baud rate not supported");
         fd_ = ::open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
         if (fd_ < 0)
@@ -48,8 +48,8 @@ public:
         ::cfmakeraw(&t);
         t.c_cflag |= CLOCAL | CREAD;
         t.c_cflag &= ~tcflag_t(CRTSCTS | CSTOPB);
-        ::cfsetispeed(&t, B115200);
-        ::cfsetospeed(&t, B115200);
+        ::cfsetispeed(&t, baud == 1200 ? B1200 : B115200);
+        ::cfsetospeed(&t, baud == 1200 ? B1200 : B115200);
         if (::tcsetattr(fd_, TCSANOW, &t) < 0)
             fail("set up");
         ::tcflush(fd_, TCIOFLUSH);

@@ -3,6 +3,8 @@
 
 #include "firmwareupdate.h"
 
+#include "bluetag.h"
+#include "compat.h"
 #include "jtagulator.h"
 
 #include <QFile>
@@ -18,6 +20,8 @@ FirmwareUpdate::FirmwareUpdate(QObject *parent) : QObject(parent)
         const std::string port = d["port"].toString().toStdString();
         if (f.device == FirmwareDevice::Husky)
             updateHusky(d["serial"].toString().toStdString(), port, f, p);
+        else if (f.device == FirmwareDevice::Pico)
+            updatePico(port, f, p);
         else
             updateJtagulator(*openSerialPort(port, 115200), f, p, trialOnly);
     };
@@ -29,11 +33,11 @@ FirmwareUpdate::~FirmwareUpdate()
         thread_.join();
 }
 
-void FirmwareUpdate::later(std::function<void()> f) { QMetaObject::invokeMethod(this, std::move(f), Qt::QueuedConnection); }
+void FirmwareUpdate::later(std::function<void()> f) { runIn(this, std::move(f)); }
 
 QString FirmwareUpdate::fileKind() const
 {
-    return !file_ ? QString() : file_->device == FirmwareDevice::Husky ? "husky" : "jtagulator";
+    return !file_ ? QString() : file_->device == FirmwareDevice::Husky ? "husky" : file_->device == FirmwareDevice::Pico ? "pico" : "jtagulator";
 }
 
 void FirmwareUpdate::refresh()
@@ -48,9 +52,14 @@ void FirmwareUpdate::refresh()
         for (const HuskyInfo &h : listHuskys())
             devices_ << QVariantMap{{"kind", "husky"}, {"name", "ChipWhisperer Husky"}, {"port", ""}, {"serial", QString::fromStdString(h.serial)},
                                     {"info", h.version.empty() ? tr("lässt sich nicht öffnen") : tr("Firmware %1").arg(QString::fromStdString(h.version))}};
+        for (int i = picosInBootLoader(); i > 0; --i)
+            devices_ << QVariantMap{{"kind", "pico"}, {"name", "Raspberry Pi Pico"}, {"port", ""}, {"serial", ""}, {"info", tr("wartet im Bootloader")}};
     } catch (const std::exception &e) {
         message_ = problem(e);
     }
+    for (const auto &p : listSerialPorts(BlueTag::Vid, BlueTag::Pid))
+        devices_ << QVariantMap{{"kind", "pico"}, {"name", "Raspberry Pi Pico"}, {"port", QString::fromStdString(p.path)}, {"serial", ""},
+                                {"info", "blueTag · " + QString::fromStdString(p.path.substr(5))}};
     for (const auto &p : listSerialPorts(SambaVid, SambaPid))
         devices_ << QVariantMap{{"kind", "husky"}, {"name", tr("Husky ohne Firmware")}, {"port", QString::fromStdString(p.path)}, {"serial", ""},
                                 {"info", tr("wartet im Bootloader, %1").arg(QString::fromStdString(p.path.substr(5)))}};
@@ -65,7 +74,7 @@ QString FirmwareUpdate::problem(const std::exception &e)
         return tr("Abgebrochen: %1. Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.").arg(detail);
     using Kind = FirmwareError::Kind;
     switch (f->kind) {
-    case Kind::UnknownFile: return tr("Das ist keine Firmware für JTAGulator oder Husky.");
+    case Kind::UnknownFile: return tr("Das ist keine Firmware für JTAGulator, Husky oder Pico (blueTag).");
     case Kind::Damaged: return tr("Die Datei ist beschädigt oder unvollständig.");
     case Kind::OtherChipWhisperer: return tr("Diese Firmware ist für einen anderen ChipWhisperer, nicht für den Husky.");
     case Kind::NoBootLoader: return tr("Der Bootloader meldet sich nicht. Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.");
@@ -75,7 +84,9 @@ QString FirmwareUpdate::problem(const std::exception &e)
     case Kind::Verify: return tr("Nicht vollständig geschrieben (%1). Der Bootloader bleibt erhalten: Gerät neu anstecken, Geräte neu suchen und noch einmal versuchen.").arg(detail);
     case Kind::NotBack: return tr("Geschrieben und geprüft, aber das Gerät meldet sich nicht zurück. Bitte neu anstecken.");
     case Kind::NoDriver: return tr("Dem Kernel fehlt der Treiber cdc_acm für den Bootloader, meist nach einem Kernel-Update ohne Neustart. Nichts verändert.");
-    case Kind::NoDevice: return tr("Der Husky ist nicht angeschlossen oder lässt sich nicht öffnen. Nichts verändert.");
+    case Kind::NoDevice: return tr("Das Gerät ist nicht angeschlossen oder lässt sich nicht öffnen. Nichts verändert.");
+    case Kind::SeveralDevices: return tr("Mehrere Picos warten im Bootloader. Nur einen angesteckt lassen. Nichts verändert.");
+    case Kind::NeedsButton: return tr("Diese Firmware startet den Bootloader nicht von selbst. Pico abziehen, BOOTSEL halten, wieder anstecken und Geräte neu suchen. Nichts verändert.");
     }
     return detail;
 }
@@ -94,7 +105,8 @@ void FirmwareUpdate::openFile(const QUrl &file)
     } else {
         try {
             file_ = readFirmware(f.read(1 << 20).toStdString()); // real files are far smaller
-            fileInfo_ = file_->device == FirmwareDevice::Husky ? tr("Firmware für den Husky, erstellt %1").arg(QString::fromStdString(file_->version))
+            fileInfo_ = file_->device == FirmwareDevice::Pico ? tr("Firmware blueTag %1 für den Raspberry Pi Pico").arg(QString::fromStdString(file_->version)).simplified()
+                : file_->device == FirmwareDevice::Husky ? tr("Firmware für den Husky, erstellt %1").arg(QString::fromStdString(file_->version))
                                                                : tr("Firmware %1 für den JTAGulator").arg(QString::fromStdString(file_->version));
         } catch (const FirmwareError &e) {
             fileInfo_ = problem(e);
@@ -105,7 +117,7 @@ void FirmwareUpdate::openFile(const QUrl &file)
 
 void FirmwareUpdate::start(const QVariantMap &device, bool trialOnly)
 {
-    if (busy_ || !file_ || device["kind"].toString() != fileKind() || (trialOnly && file_->device == FirmwareDevice::Husky))
+    if (busy_ || !file_ || device["kind"].toString() != fileKind() || (trialOnly && file_->device != FirmwareDevice::Jtagulator))
         return;
     if (thread_.joinable())
         thread_.join();

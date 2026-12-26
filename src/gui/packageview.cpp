@@ -31,6 +31,7 @@ void PackageView::setSession(Session *s)
         };
         connect(s, &Session::ticked, this, refresh);
         connect(s, &Session::valueTimeChanged, this, refresh);
+        connect(s->roles(), &PinRoles::changed, this, refresh);
         connect(s->waves(), &WaveModel::countChanged, this, refresh);
         connect(s->waves(), &QAbstractItemModel::modelReset, this, refresh);
     }
@@ -80,7 +81,7 @@ void PackageView::arrange()
         body_ = QRectF((w - n * pitch_) / 2, (h - rows * pitch_) / 2, n * pitch_, rows * pitch_);
     } else {
         // Room for the signal names outside
-        const double side = std::min(w, h) - 230, high = layout_.shape == PackageShape::Dual ? h - 30 : side;
+        const double side = std::min(w, h) - 270, high = layout_.shape == PackageShape::Dual ? h - 30 : side;
         const double tall = std::clamp(n * 40 / .94, 120.0, std::max(120.0, high));
         const double wide = layout_.shape == PackageShape::Dual ? std::min(tall, 220.0) : tall;
         pitch_ = tall * .94 / n;
@@ -160,6 +161,11 @@ QString PackageView::info() const
         s += "  ·  " + tr("ein %1").arg(QString::fromUtf8(toString(session_->level(p.entry, false))));
     if (e.outTrack >= 0)
         s += "  ·  " + tr("aus %1").arg(QString::fromUtf8(toString(session_->level(p.entry, true))));
+    const Session::PinUseText use = session_->pinUse(p.entry);
+    if (const QString detail = session_->pinUseDetail(p.entry); !detail.isEmpty())
+        s += "  ·  " + detail;
+    else if (!use.text.isEmpty())
+        s += "  ·  " + (use.source == Session::PinUseText::Possible ? tr("möglich: %1").arg(use.text) : use.text);
     return s;
 }
 
@@ -248,8 +254,20 @@ void PackageView::paint(QPainter *p)
         const QRectF low(-edge - 96, -8, 96, 16), up(edge, -8, 96, 16);
         size(std::clamp(pitch_ * .75, 8.0, 12.0));
         if (pitch_ >= 11) {
-            const QString text = p->fontMetrics().elidedText(name, Qt::ElideRight, 95);
+            const double room = (upright ? (height() - body_.height()) / 2 : (width() - body_.width()) / 2) - 14 - 8;
+            const QString text = p->fontMetrics().elidedText(name, Qt::ElideRight, int(std::min(room, 95.)));
             p->drawText(before ? low : up, Qt::AlignVCenter | (before ? Qt::AlignRight : Qt::AlignLeft), text);
+            // Behind it what it is used for, as far as there is room
+            const Session::PinUseText use = session_->pinUse(pin.entry);
+            const double at = edge + p->fontMetrics().horizontalAdvance(text) + 6;
+            const double left = std::min(upright ? room : 200., room) - (at - edge);
+            if (!use.text.isEmpty() && left > 20) {
+                p->setPen(use.source == Session::PinUseText::Possible || !use.used ? Grey : QColor("#b58cff"));
+                size(std::clamp(pitch_ * .65, 8.0, 10.0));
+                const QString what = use.source == Session::PinUseText::Possible ? use.text + "?" : use.text;
+                p->drawText(QRectF(before ? -at - left : at, -8, left, 16), Qt::AlignVCenter | (before ? Qt::AlignRight : Qt::AlignLeft),
+                            p->fontMetrics().elidedText(what, Qt::ElideRight, int(left)));
+            }
         }
         if (pitch_ >= 11 || first) {
             p->setPen(Dim);

@@ -15,6 +15,7 @@ Item {
     readonly property var device: chosen < f.devices.length ? f.devices[chosen] : null
     readonly property bool fits: device !== null && f.fileKind === device.kind
     readonly property bool husky: device !== null && device.kind === "husky"
+    readonly property bool pico: device !== null && device.kind === "pico"
     readonly property var steps: [qsTr("Probelauf im RAM"), qsTr("Löschen"), qsTr("Schreiben"), qsTr("Vergleichen"), qsTr("Neustart")]
     function show() { understood.checked = false; f.refresh() }
     onDeviceChanged: understood.checked = false
@@ -22,7 +23,7 @@ Item {
     FileDialog {
         id: choose
         title: qsTr("Firmware wählen")
-        nameFilters: [qsTr("Firmware (*.eeprom *.bin)"), qsTr("Alle Dateien (*)")]
+        nameFilters: [qsTr("Firmware (*.eeprom *.bin *.uf2)"), qsTr("Alle Dateien (*)")]
         onAccepted: { understood.checked = false; root.f.openFile(selectedFile) }
     }
 
@@ -55,7 +56,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 3
                     Text { text: root.f.busy ? qsTr("NICHT ABZIEHEN") : root.f.done ? qsTr("FERTIG") : "FIRMWARE"; color: header.accent; font.pixelSize: 19; font.bold: true }
-                    Text { text: qsTr("Neue Firmware für JTAGulator oder Husky"); color: Pm5.text; font.pixelSize: 13; opacity: 0.85 }
+                    Text { text: qsTr("Neue Firmware für JTAGulator, Husky oder Pico"); color: Pm5.text; font.pixelSize: 13; opacity: 0.85 }
                     Text {
                         visible: text.length > 0
                         color: Pm5.blue; font.pixelSize: 12
@@ -108,7 +109,7 @@ Item {
                         }
                         PmButton { text: qsTr("Geräte neu suchen"); accent: Pm5.blue; onClicked: root.f.refresh() }
                     }
-                    Note { visible: root.f.devices.length === 0; text: qsTr("Kein JTAGulator und kein Husky angeschlossen.") }
+                    Note { visible: root.f.devices.length === 0; text: qsTr("Kein JTAGulator, Husky oder Pico angeschlossen. Ein Pico ohne blueTag: BOOTSEL halten und anstecken.") }
                     Note {
                         visible: root.husky && root.device.port.length > 0
                         color: Pm5.orange
@@ -125,9 +126,10 @@ Item {
                     PmButton { text: qsTr("Datei wählen …"); accent: Pm5.blue; onClicked: choose.open() }
                     Note {
                         textFormat: Text.StyledText
-                        text: qsTr("JTAGulator: Datei JTAGulator.eeprom von %1. Husky: Datei mcufw.bin aus der ChipWhisperer-Software, Ordner hardware/firmware/cwhusky, siehe %2.")
+                        text: qsTr("JTAGulator: Datei JTAGulator.eeprom von %1. Husky: Datei mcufw.bin aus der ChipWhisperer-Software, Ordner hardware/firmware/cwhusky, siehe %2. Raspberry Pi Pico: Datei blueTag-….uf2 von %3.")
                               .arg("<a href=\"https://github.com/grandideastudio/jtagulator\">grandideastudio/jtagulator</a>")
                               .arg("<a href=\"https://github.com/newaetech/chipwhisperer\">newaetech/chipwhisperer</a>")
+                              .arg("<a href=\"https://github.com/Aodrulez/blueTag\">Aodrulez/blueTag</a>")
                     }
                 }
                 Section {
@@ -136,13 +138,15 @@ Item {
                     HazardStripe { width: parent.width }
                     Heading { text: qsTr("3. Laden") }
                     PmButton {
-                        visible: !root.husky
+                        visible: !root.husky && !root.pico
                         accent: Pm5.blue; text: qsTr("Nur im RAM testen"); enabled: root.fits
                         hint: qsTr("Zeigt, ob die Datei läuft, und schreibt nichts dauerhaft")
                         onClicked: root.f.start(root.device, true)
                     }
                     Note {
-                        text: root.husky
+                        text: root.pico
+                              ? qsTr("• Die alte Firmware wird überschrieben und lässt sich vorher nicht sichern.\n• Der Bootloader ist fest im Chip. Bricht das Schreiben ab, startet er von selbst, und der Vorgang lässt sich wiederholen.\n• Dauert wenige Sekunden. Währenddessen nicht abziehen.")
+                              : root.husky
                               ? qsTr("• Der Husky löscht zuerst seine alte Firmware, sie lässt sich vorher nicht sichern.\n• Bricht es ab, bleibt er im Bootloader. Der ist fest im Chip, der Vorgang lässt sich dann wiederholen.\n• Dauert wenige Sekunden. Währenddessen nicht abziehen.")
                               : qsTr("• Die neue Firmware läuft zuerst zur Probe im RAM. Nur wenn sie dort antwortet, wird sie dauerhaft geschrieben.\n• Die alte Firmware lässt sich vorher nicht sichern.\n• Der Bootloader ist fest im Chip. Bricht das Schreiben ab, lässt es sich wiederholen.\n• Dauert etwa eine halbe Minute. Währenddessen nicht abziehen.")
                     }

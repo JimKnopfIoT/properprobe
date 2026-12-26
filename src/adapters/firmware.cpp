@@ -3,6 +3,8 @@
 
 #include "firmware.h"
 
+#include "bluetag.h"
+
 #include "tap.h"
 
 #include <libusb.h>
@@ -311,19 +313,27 @@ public:
     Usb(const Usb &) = delete;
     Usb &operator=(const Usb &) = delete;
 
-    void huskys(const std::function<void(libusb_device_handle *, const std::string &serial)> &f)
+    void huskys(const std::function<void(libusb_device_handle *, const std::string &serial)> &f) { devices(HuskyVid, HuskyPid, f); }
+    void devices(uint16_t vid, uint16_t pid, const std::function<void(libusb_device_handle *, const std::string &serial)> &f)
     {
         libusb_device **list = nullptr;
         const ssize_t n = libusb_get_device_list(c_, &list);
         for (ssize_t i = 0; i < n; ++i) {
             libusb_device_descriptor d;
-            if (libusb_get_device_descriptor(list[i], &d) < 0 || d.idVendor != HuskyVid || d.idProduct != HuskyPid)
+            if (libusb_get_device_descriptor(list[i], &d) < 0 || d.idVendor != vid || d.idProduct != pid)
                 continue;
             libusb_device_handle *h = nullptr;
             unsigned char text[128] = "";
             if (libusb_open(list[i], &h) == 0)
                 libusb_get_string_descriptor_ascii(h, d.iSerialNumber, text, sizeof text);
-            f(h, reinterpret_cast<const char *>(text));
+            try {
+                f(h, reinterpret_cast<const char *>(text));
+            } catch (...) {
+                if (h)
+                    libusb_close(h);
+                libusb_free_device_list(list, 1);
+                throw;
+            }
             if (h)
                 libusb_close(h);
         }
@@ -334,6 +344,108 @@ public:
 private:
     libusb_context *c_ = nullptr;
 };
+
+// ---- the boot loader in the ROM of the RP2040 (PICOBOOT)
+
+constexpr uint16_t PicoVid = 0x2e8a, PicoPid = 0x0003;
+
+class PicoUsb : public PicoFlash {
+public:
+    explicit PicoUsb(libusb_device_handle *h) : h_(h)
+    {
+        libusb_config_descriptor *c = nullptr;
+        if (libusb_get_active_config_descriptor(libusb_get_device(h), &c) < 0)
+            throw FirmwareError(Kind::NoBootLoader, "the boot loader cannot be used");
+        for (int i = 0; i < c->bNumInterfaces; ++i) {
+            const auto &d = c->interface[i].altsetting[0];
+            if (d.bInterfaceClass != 0xff || d.bNumEndpoints != 2) // the other one is the drive
+                continue;
+            interface_ = d.bInterfaceNumber;
+            for (int e = 0; e < 2; ++e) {
+                const uint8_t a = d.endpoint[e].bEndpointAddress;
+                (a & 0x80 ? in_ : out_) = a;
+            }
+        }
+        libusb_free_config_descriptor(c);
+        if (interface_ < 0 || !in_ || !out_ || libusb_claim_interface(h, interface_) < 0)
+            throw FirmwareError(Kind::NoBootLoader, "the boot loader cannot be used");
+        libusb_clear_halt(h, in_);
+        libusb_clear_halt(h, out_);
+        libusb_control_transfer(h, 0x41, 0x41, 0, uint16_t(interface_), nullptr, 0, 1000); // reset
+        try {
+            command(0x01, std::string(1, 1)); // nobody writes through the drive meanwhile
+            command(0x06, {});                // flash ready for commands
+        } catch (...) {
+            libusb_release_interface(h_, interface_);
+            throw;
+        }
+    }
+    ~PicoUsb() override { libusb_release_interface(h_, interface_); }
+    PicoUsb(const PicoUsb &) = delete;
+    PicoUsb &operator=(const PicoUsb &) = delete;
+
+    void erase(uint32_t at, uint32_t size) override { command(0x03, bytes(at) + bytes(size)); }
+    void write(uint32_t at, const std::string &data) override { command(0x05, bytes(at) + bytes(uint32_t(data.size())), data); }
+    std::string read(uint32_t at, uint32_t size) override { return command(0x84, bytes(at) + bytes(size), {}, size); }
+    void restart() override { command(0x02, bytes(0) + bytes(0x20042000) + bytes(300)); }
+
+private:
+    void transfer(uint8_t endpoint, std::string &data)
+    {
+        int done = 0;
+        const int e = libusb_bulk_transfer(h_, endpoint, reinterpret_cast<unsigned char *>(data.data()), int(data.size()), &done, 5000);
+        if (e < 0 || done != int(data.size()))
+            throw FirmwareError(Kind::Transfer, std::string("the boot loader does not answer, ") + libusb_error_name(e));
+    }
+    std::string command(uint8_t id, std::string arguments, std::string data = {}, uint32_t wanted = 0)
+    {
+        const bool reads = id & 0x80;
+        std::string c = bytes(0x431fd10b) + bytes(++token_) + char(id) + char(arguments.size()) + std::string(2, '\0')
+            + bytes(reads ? wanted : uint32_t(data.size()));
+        arguments.resize(16);
+        c += arguments;
+        transfer(out_, c);
+        if (reads)
+            data.resize(wanted);
+        if (!data.empty())
+            transfer(reads ? in_ : out_, data);
+        // An empty packet the other way ends it.
+        unsigned char none[64];
+        int done = 0;
+        if (const int e = libusb_bulk_transfer(h_, reads ? out_ : in_, none, reads ? 0 : 1, &done, 10000); e < 0)
+            throw FirmwareError(Kind::Transfer, std::string("the boot loader refuses, ") + libusb_error_name(e));
+        return data;
+    }
+    libusb_device_handle *h_;
+    int interface_ = -1;
+    uint8_t in_ = 0, out_ = 0;
+    uint32_t token_ = 0;
+};
+
+// UF2: blocks of 512 bytes that say where they belong. Empty if it is none.
+std::string readUf2(const std::string &b)
+{
+    if (b.size() < 512 || word(b, 0) != 0x0a324655 || word(b, 4) != 0x9e5d5157)
+        return {};
+    const auto damaged = [] { return FirmwareError(Kind::Damaged, "the file is damaged or incomplete"); };
+    const size_t blocks = b.size() / 512;
+    if (b.size() % 512 || word(b, 24) != blocks)
+        throw damaged();
+    std::string out;
+    for (size_t i = 0; i < blocks; ++i) {
+        const size_t at = i * 512;
+        if (word(b, at) != 0x0a324655 || word(b, at + 4) != 0x9e5d5157 || word(b, at + 508) != 0x0ab16f30 || word(b, at + 20) != i)
+            throw damaged();
+        if (!(word(b, at + 8) & 0x2000) || word(b, at + 28) != 0xe48bff56) // family RP2040
+            throw FirmwareError(Kind::UnknownFile, "this firmware is not for an RP2040");
+        const uint32_t to = word(b, at + 12) - PicoFlash::Start;
+        if (word(b, at + 16) != PicoFlash::Page || to % PicoFlash::Page || to < out.size() || to >= 0x200000)
+            throw damaged();
+        out.resize(to, '\xff');
+        out += b.substr(at + 32, PicoFlash::Page);
+    }
+    return out;
+}
 
 // Without this driver the erased Husky could not be written: look before erasing.
 bool serialDriverThere()
@@ -371,9 +483,18 @@ FirmwareFile readFirmware(std::string b)
         const std::string v = printable(b, at + JtagulatorName.size(), 20);
         return {FirmwareDevice::Jtagulator, v, std::move(b)};
     }
+    if (std::string flash = readUf2(b); !flash.empty()) {
+        if (flash.find("Aodrulez/blueTag") == std::string::npos)
+            throw FirmwareError(Kind::UnknownFile, "this is not blueTag");
+        // The version is an ordinary text among others, only ours is unmistakable.
+        std::string version;
+        if (const size_t at = flash.find("+uart"); at != std::string::npos)
+            version = printable(flash, flash.rfind('\0', at) + 1, 20);
+        return {FirmwareDevice::Pico, version, std::move(flash)};
+    }
     // Stack in RAM and start address in flash, then the USB ids of the device.
     if (b.size() < 1024 || b.find("NewAE") == std::string::npos || word(b, 0) >> 20 != 0x200 || word(b, 4) >> 20 != 0 || !(b[4] & 1))
-        throw FirmwareError(Kind::UnknownFile, "this is not firmware for a JTAGulator or Husky");
+        throw FirmwareError(Kind::UnknownFile, "this is not firmware for a JTAGulator, Husky or Pico");
     const uint32_t start = word(b, 4);
     if (b.find(std::string("\x3e\x2b\xe5\xac", 4)) == std::string::npos || b.find("ChipWhisperer Husky") == std::string::npos)
         throw FirmwareError(Kind::OtherChipWhisperer, "this firmware is for another ChipWhisperer");
@@ -495,6 +616,75 @@ void updateHusky(const std::string &serial, const std::string &port, const Firmw
                 return;
             }
     throw FirmwareError(Kind::NotBack, "the Husky has not come back, plug it in again");
+}
+
+void writePico(PicoFlash &flash, const FirmwareFile &f, const FirmwareProgress &progress)
+{
+    if (f.device != FirmwareDevice::Pico)
+        throw FirmwareError(Kind::UnknownFile, "this firmware is for another device");
+    constexpr uint32_t Sector = PicoFlash::Sector;
+    std::string b = f.bytes;
+    b.resize((b.size() + Sector - 1) / Sector * Sector, '\xff');
+    const uint32_t sectors = uint32_t(b.size() / Sector);
+    // The beginning goes first and comes back last: until then it starts its boot loader.
+    for (uint32_t i = 0; i < sectors; ++i) {
+        report(progress, FirmwareStep::Erase, double(i) / sectors);
+        flash.erase(PicoFlash::Start + i * Sector, Sector);
+    }
+    for (uint32_t i = sectors; i-- > 0;) {
+        report(progress, FirmwareStep::Write, 1 - double(i + 1) / sectors);
+        flash.write(PicoFlash::Start + i * Sector, b.substr(i * Sector, Sector));
+    }
+    for (uint32_t i = 0; i < sectors; ++i) {
+        report(progress, FirmwareStep::Verify, double(i) / sectors);
+        if (flash.read(PicoFlash::Start + i * Sector, Sector) != b.substr(i * Sector, Sector))
+            throw FirmwareError(Kind::Verify, "the flash does not contain what was written");
+    }
+    report(progress, FirmwareStep::Restart, 0);
+    flash.restart();
+}
+
+int picosInBootLoader()
+{
+    int n = 0;
+    Usb().devices(PicoVid, PicoPid, [&](libusb_device_handle *, const std::string &) { ++n; });
+    return n;
+}
+
+void updatePico(const std::string &port, const FirmwareFile &f, const FirmwareProgress &progress)
+{
+    if (f.device != FirmwareDevice::Pico)
+        throw FirmwareError(Kind::UnknownFile, "this firmware is for another device");
+    if (picosInBootLoader() > (port.empty() ? 1 : 0))
+        throw FirmwareError(Kind::SeveralDevices, "several Picos wait in the boot loader, leave only one");
+    if (!port.empty()) {
+        report(progress, FirmwareStep::Erase, 0);
+        const auto line = openSerialPort(port, 1200); // asks for the boot loader
+        try {
+            line->read(200);
+        } catch (const TransportError &) { // gone already
+        }
+        for (const auto end = Clock::now() + std::chrono::seconds(6); !picosInBootLoader(); sleep(200))
+            if (Clock::now() > end)
+                throw FirmwareError(Kind::NeedsButton, "this firmware does not start the boot loader, hold BOOTSEL while plugging it in");
+        sleep(500); // the access rights are set a little later
+    }
+    bool found = false;
+    Usb().devices(PicoVid, PicoPid, [&](libusb_device_handle *h, const std::string &) {
+        if (!h || found)
+            return;
+        found = true;
+        PicoUsb flash(h);
+        writePico(flash, f, progress);
+    });
+    if (!found)
+        throw FirmwareError(Kind::NoDevice, "the Pico is not connected or cannot be opened");
+    for (const auto end = Clock::now() + std::chrono::seconds(10); Clock::now() < end; sleep(200))
+        if (!listSerialPorts(BlueTag::Vid, BlueTag::Pid).empty()) {
+            report(progress, FirmwareStep::Restart, 1);
+            return;
+        }
+    throw FirmwareError(Kind::NotBack, "the Pico has not come back, plug it in again");
 }
 
 } // namespace properprobe

@@ -464,12 +464,12 @@ driven pins are released (F8)</translation>
         <translation>Choose firmware</translation>
     </message>
     <message>
-        <source>Firmware (*.eeprom *.bin)</source>
-        <translation>Firmware (*.eeprom *.bin)</translation>
-    </message>
-    <message>
         <source>Alle Dateien (*)</source>
         <translation>All files (*)</translation>
+    </message>
+    <message>
+        <source>Firmware (*.eeprom *.bin *.uf2)</source>
+        <translation>Firmware (*.eeprom *.bin *.uf2)</translation>
     </message>
     <message>
         <source>NICHT ABZIEHEN</source>
@@ -478,10 +478,6 @@ driven pins are released (F8)</translation>
     <message>
         <source>FERTIG</source>
         <translation>DONE</translation>
-    </message>
-    <message>
-        <source>Neue Firmware für JTAGulator oder Husky</source>
-        <translation>New firmware for a JTAGulator or Husky</translation>
     </message>
     <message>
         <source>Zurück</source>
@@ -504,10 +500,6 @@ driven pins are released (F8)</translation>
         <translation>Search again</translation>
     </message>
     <message>
-        <source>Kein JTAGulator und kein Husky angeschlossen.</source>
-        <translation>No JTAGulator and no Husky connected.</translation>
-    </message>
-    <message>
         <source>So melden sich auch andere Geräte mit einem Atmel-Chip, zum Beispiel ein Arduino Due. Nur fortfahren, wenn das wirklich der Husky ist.</source>
         <translation>Other devices with an Atmel chip look the same, for example an Arduino Due. Only go on if this really is the Husky.</translation>
     </message>
@@ -522,10 +514,6 @@ driven pins are released (F8)</translation>
     <message>
         <source>Datei wählen …</source>
         <translation>Choose file …</translation>
-    </message>
-    <message>
-        <source>JTAGulator: Datei JTAGulator.eeprom von %1. Husky: Datei mcufw.bin aus der ChipWhisperer-Software, Ordner hardware/firmware/cwhusky, siehe %2.</source>
-        <translation>JTAGulator: the file JTAGulator.eeprom from %1. Husky: the file mcufw.bin of the ChipWhisperer software, folder hardware/firmware/cwhusky, see %2.</translation>
     </message>
     <message>
         <source>3. Laden</source>
@@ -549,6 +537,26 @@ driven pins are released (F8)</translation>
 • Dauert wenige Sekunden. Währenddessen nicht abziehen.</source>
         <translation>• The Husky first erases its old firmware, which cannot be saved before.
 • If something fails, it stays in its boot loader. That is fixed in the chip, so the update can be repeated.
+• Takes a few seconds. Do not unplug it meanwhile.</translation>
+    </message>
+    <message>
+        <source>Neue Firmware für JTAGulator, Husky oder Pico</source>
+        <translation>New firmware for a JTAGulator, Husky or Pico</translation>
+    </message>
+    <message>
+        <source>Kein JTAGulator, Husky oder Pico angeschlossen. Ein Pico ohne blueTag: BOOTSEL halten und anstecken.</source>
+        <translation>No JTAGulator, Husky or Pico connected. A Pico without blueTag: hold BOOTSEL and plug it in.</translation>
+    </message>
+    <message>
+        <source>JTAGulator: Datei JTAGulator.eeprom von %1. Husky: Datei mcufw.bin aus der ChipWhisperer-Software, Ordner hardware/firmware/cwhusky, siehe %2. Raspberry Pi Pico: Datei blueTag-….uf2 von %3.</source>
+        <translation>JTAGulator: file JTAGulator.eeprom from %1. Husky: file mcufw.bin from the ChipWhisperer software, folder hardware/firmware/cwhusky, see %2. Raspberry Pi Pico: file blueTag-….uf2 from %3.</translation>
+    </message>
+    <message>
+        <source>• Die alte Firmware wird überschrieben und lässt sich vorher nicht sichern.
+• Der Bootloader ist fest im Chip. Bricht das Schreiben ab, startet er von selbst, und der Vorgang lässt sich wiederholen.
+• Dauert wenige Sekunden. Währenddessen nicht abziehen.</source>
+        <translation>• The old firmware is overwritten and cannot be saved before.
+• The boot loader is fixed in the chip. If writing stops halfway, it starts by itself and this can be repeated.
 • Takes a few seconds. Do not unplug it meanwhile.</translation>
     </message>
     <message>
@@ -577,6 +585,10 @@ driven pins are released (F8)</translation>
         <translation>Firmware %1</translation>
     </message>
     <message>
+        <source>wartet im Bootloader</source>
+        <translation>waits in its boot loader</translation>
+    </message>
+    <message>
         <source>Husky ohne Firmware</source>
         <translation>Husky without firmware</translation>
     </message>
@@ -589,8 +601,8 @@ driven pins are released (F8)</translation>
         <translation>Stopped: %1. Plug it in again, search for devices again and repeat.</translation>
     </message>
     <message>
-        <source>Das ist keine Firmware für JTAGulator oder Husky.</source>
-        <translation>This is not firmware for a JTAGulator or Husky.</translation>
+        <source>Das ist keine Firmware für JTAGulator, Husky oder Pico (blueTag).</source>
+        <translation>This is not firmware for a JTAGulator, Husky or Pico (blueTag).</translation>
     </message>
     <message>
         <source>Die Datei ist beschädigt oder unvollständig.</source>
@@ -625,12 +637,24 @@ driven pins are released (F8)</translation>
         <translation>The kernel lacks the driver cdc_acm for the boot loader, usually after a kernel update without a restart. Nothing was changed.</translation>
     </message>
     <message>
-        <source>Der Husky ist nicht angeschlossen oder lässt sich nicht öffnen. Nichts verändert.</source>
-        <translation>The Husky is not connected or cannot be opened. Nothing was changed.</translation>
+        <source>Das Gerät ist nicht angeschlossen oder lässt sich nicht öffnen. Nichts verändert.</source>
+        <translation>The device is not connected or cannot be opened. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Mehrere Picos warten im Bootloader. Nur einen angesteckt lassen. Nichts verändert.</source>
+        <translation>Several Picos wait in their boot loader. Leave only one plugged in. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Diese Firmware startet den Bootloader nicht von selbst. Pico abziehen, BOOTSEL halten, wieder anstecken und Geräte neu suchen. Nichts verändert.</source>
+        <translation>This firmware does not start the boot loader by itself. Unplug the Pico, hold BOOTSEL, plug it in again and search for devices again. Nothing was changed.</translation>
     </message>
     <message>
         <source>Die Datei lässt sich nicht lesen.</source>
         <translation>The file cannot be read.</translation>
+    </message>
+    <message>
+        <source>Firmware blueTag %1 für den Raspberry Pi Pico</source>
+        <translation>Firmware blueTag %1 for the Raspberry Pi Pico</translation>
     </message>
     <message>
         <source>Firmware für den Husky, erstellt %1</source>
@@ -1054,6 +1078,18 @@ e.g. halting the processor or loading a program into RAM</translation>
         <translation>Show all chips of the chain side by side</translation>
     </message>
     <message>
+        <source>Pin-Funktionen · %1 Wechsel</source>
+        <translation>Pin functions · %1 changes</translation>
+    </message>
+    <message>
+        <source>Pin-Funktionen</source>
+        <translation>Pin functions</translation>
+    </message>
+    <message>
+        <source>Liest aus dem Chip, wofür sein Programm die Pins gerade benutzt</source>
+        <translation>Reads from the chip what its program uses the pins for right now</translation>
+    </message>
+    <message>
         <source>Kurven</source>
         <translation>Waveforms</translation>
     </message>
@@ -1094,6 +1130,34 @@ e.g. halting the processor or loading a program into RAM</translation>
         <translation>View from above. Click a pin to show or remove its waveform.</translation>
     </message>
     <message>
+        <source>Pin-Funktionen auslesen</source>
+        <translation>Read the pin functions</translation>
+    </message>
+    <message>
+        <source>ProperProbe liest über den Debug-Port, wie das Programm jeden Pin eingestellt hat und ob UART, SPI, I²C, Timer oder Wandler dahinter eingeschaltet sind. Der Prozessor läuft weiter, geschrieben wird nichts.</source>
+        <translation>Through the debug port, ProperProbe reads how the program has set up every pin, and whether UART, SPI, I²C, timers or converters behind it are switched on. The processor goes on running, nothing is written.</translation>
+    </message>
+    <message>
+        <source>• Während der Aufzeichnung wird das wiederholt. Board aus- und einschalten zeigt, wie die Pins beim Start benutzt werden; Cursor A in den Kurven wählt den Zeitpunkt.
+• Die Aufzeichnung bekommt dadurch kurze Lücken, und sehr kurze Wechsel können fehlen.
+• Ist der Ausleseschutz (RDP) aktiv, kann schon der erste Zugriff das Programm im Gerät bis zum Aus- und Einschalten hängen lassen. Heizungen, Motoren und Ähnliches vorher abklemmen.</source>
+        <translation>• During a recording this is repeated. Switch the board off and on to see how the pins are used while it starts; cursor A in the waveforms chooses the time.
+• The recording gets short gaps from this, and very short changes can be missed.
+• With active read protection (RDP), even the first access can make the program in the device hang until it is switched off and on. Disconnect heaters, motors and the like before.</translation>
+    </message>
+    <message>
+        <source>Verstanden, das Gerät verträgt das</source>
+        <translation>Understood, the device can take that</translation>
+    </message>
+    <message>
+        <source>Abbrechen</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Auslesen</source>
+        <translation>Read</translation>
+    </message>
+    <message>
         <source>Automatisch</source>
         <translation>Automatic</translation>
     </message>
@@ -1131,6 +1195,10 @@ e.g. halting the processor or loading a program into RAM</translation>
     <message>
         <source>aus %1</source>
         <translation>out %1</translation>
+    </message>
+    <message>
+        <source>möglich: %1</source>
+        <translation>possible: %1</translation>
     </message>
 </context>
 <context>
@@ -1208,10 +1276,101 @@ The recording has short gaps meanwhile.</translation>
     </message>
 </context>
 <context>
+    <name>PinRoles</name>
+    <message>
+        <source>Ein Chip treibt seine Pins (EXTEST), zuerst wieder auf Beobachten stellen</source>
+        <translation>A chip drives its pins (EXTEST), switch back to Watch first</translation>
+    </message>
+    <message>
+        <source>Der Ausleseschutz (RDP) ist aktiv. Das Gerät jetzt aus- und einschalten, sonst kann sein Programm hängen bleiben.</source>
+        <translation>Read protection (RDP) is active. Switch the device off and on now, otherwise its program may hang.</translation>
+    </message>
+    <message>
+        <source>Port aus</source>
+        <translation>port off</translation>
+    </message>
+    <message>
+        <source>Eingang offen</source>
+        <translation>input, open</translation>
+    </message>
+    <message>
+        <source>Eingang ↑</source>
+        <translation>input ↑</translation>
+    </message>
+    <message>
+        <source>Eingang ↓</source>
+        <translation>input ↓</translation>
+    </message>
+    <message>
+        <source>Ausgang</source>
+        <translation>output</translation>
+    </message>
+    <message>
+        <source>Ausgang OD</source>
+        <translation>output OD</translation>
+    </message>
+    <message>
+        <source>aus</source>
+        <translation>off</translation>
+    </message>
+    <message>
+        <source>analog</source>
+        <translation>analog</translation>
+    </message>
+    <message>
+        <source>Funktion aus</source>
+        <translation>function off</translation>
+    </message>
+    <message>
+        <source>Port ohne Takt, abgeschaltet</source>
+        <translation>port without clock, switched off</translation>
+    </message>
+    <message>
+        <source>Eingang ohne Pull-up, wie nach dem Reset: unbenutzt oder absichtlich so</source>
+        <translation>input without pull-up, as after a reset: unused, or meant to be so</translation>
+    </message>
+    <message>
+        <source>Eingang mit Pull-up</source>
+        <translation>input with pull-up</translation>
+    </message>
+    <message>
+        <source>Eingang mit Pull-down</source>
+        <translation>input with pull-down</translation>
+    </message>
+    <message>
+        <source>Ausgang, Open-Drain</source>
+        <translation>output, open drain</translation>
+    </message>
+    <message>
+        <source>abgeschaltet (analog, kein Wandler aktiv)</source>
+        <translation>switched off (analog, no converter running)</translation>
+    </message>
+    <message>
+        <source>für eine Funktion eingerichtet, die ausgeschaltet ist</source>
+        <translation>set up for a function that is switched off</translation>
+    </message>
+</context>
+<context>
     <name>PinSearch</name>
     <message>
         <source>Simulation</source>
         <translation>Simulation</translation>
+    </message>
+    <message>
+        <source>Die originale Firmware blueTag 2.1.2 kann kein UART suchen. Dafür braucht der Pico die erweiterte Fassung.</source>
+        <translation>The original firmware blueTag 2.1.2 cannot look for a UART. The Pico needs the extended version for that.</translation>
+    </message>
+    <message>
+        <source>Der Pico sucht noch weiter. Warten oder neu anstecken.</source>
+        <translation>The Pico is still searching. Wait, or plug it in again.</translation>
+    </message>
+    <message>
+        <source>Der Pico arbeitet noch als Adapter. Vor einer neuen Suche einmal abziehen und wieder anstecken.</source>
+        <translation>The Pico still works as an adapter. Unplug it once and plug it in again before a new search.</translation>
+    </message>
+    <message>
+        <source>Der Pico antwortet nicht richtig. Neu anstecken und noch einmal versuchen.</source>
+        <translation>The Pico does not answer correctly. Plug it in again and retry.</translation>
     </message>
     <message>
         <source>An diesem Anschluss antwortet kein JTAGulator.</source>
@@ -1238,6 +1397,14 @@ The recording has short gaps meanwhile.</translation>
         <translation>Search cancelled</translation>
     </message>
     <message>
+        <source>Abgebrochen. Der Pico sucht allein zu Ende, neu anstecken beendet das.</source>
+        <translation>Stopped. The Pico goes on searching alone, plugging it in again ends that.</translation>
+    </message>
+    <message>
+        <source>Verbinde mit dem Pico</source>
+        <translation>Connecting to the Pico</translation>
+    </message>
+    <message>
         <source>Suche alle vier Leitungen</source>
         <translation>Searching all four lines</translation>
     </message>
@@ -1258,8 +1425,8 @@ The recording has short gaps meanwhile.</translation>
         <translation>Searching SWCLK and SWDIO</translation>
     </message>
     <message>
-        <source>Lausche. Board jetzt aus- und wieder einschalten</source>
-        <translation>Listening. Switch the board off and on now</translation>
+        <source>Lausche. Meldet sich das Board nur beim Start, jetzt aus- und einschalten</source>
+        <translation>Listening. If the board only sends at start-up, switch it off and on now</translation>
     </message>
     <message>
         <source>Suche RXD</source>
@@ -1333,12 +1500,20 @@ The recording has short gaps meanwhile.</translation>
         <translation>Also finds chips that have no IDCODE, but takes much longer. Choose as few channels as possible. Time for these channels: %1</translation>
     </message>
     <message>
-        <source>Lauscht bis zu 30 Sekunden auf allen Kanälen. Viele Boards melden sich nur beim Einschalten: nach dem Start der Suche einmal aus- und einschalten.</source>
-        <translation>Listens on all channels for up to 30 seconds. Many boards only send something at power-on: switch the board off and on after the search has started.</translation>
+        <source>Lauscht bis zu 30 Sekunden auf den gewählten Kanälen. Viele Boards melden sich nur beim Einschalten: dann nach dem Start der Suche einmal aus- und einschalten. Ein Programm, das nur im RAM liegt, geht dabei verloren.</source>
+        <translation>Listens on the chosen channels for up to 30 seconds. Many boards only send something at power-on: in that case switch the board off and on after the search has started. A program that is only in RAM is lost by that.</translation>
     </message>
     <message>
-        <source>Zuerst nach JTAG suchen: Die SWD-Suche schaltet viele Chips um, sie antworten dann erst nach dem Aus- und Einschalten wieder auf JTAG. Bis Revision B findet der JTAGulator SWD oft nicht, weil er 1 kΩ in jeder Leitung hat.</source>
-        <translation>Search for JTAG first: the SWD search switches many chips over, they then only answer to JTAG again after power off and on. Up to revision B the JTAGulator often does not find SWD, because it has 1 kΩ in every line.</translation>
+        <source>Zuerst nach JTAG suchen: Die SWD-Suche schaltet viele Chips um, sie antworten dann erst nach dem Aus- und Einschalten wieder auf JTAG.</source>
+        <translation>Search for JTAG first: the SWD search switches many chips over, they answer to JTAG again only after the power was off.</translation>
+    </message>
+    <message>
+        <source>Bis Revision B findet der JTAGulator SWD oft nicht, weil er 1 kΩ in jeder Leitung hat.</source>
+        <translation>Up to revision B the JTAGulator often does not find SWD, as it has 1 kΩ in every line.</translation>
+    </message>
+    <message>
+        <source>Der Pico arbeitet nur mit 3,3 V und hat keine Schutzschaltung. Nie an Leitungen mit 5 V anschließen.</source>
+        <translation>The Pico works with 3.3 V only and has no protection. Never connect it to 5 V signals.</translation>
     </message>
     <message>
         <source>Pegel des Boards in Volt</source>
@@ -1349,8 +1524,16 @@ The recording has short gaps meanwhile.</translation>
         <translation>Channels</translation>
     </message>
     <message>
+        <source>Kanäle, immer ab GP0</source>
+        <translation>Channels, always from GP0 on</translation>
+    </message>
+    <message>
         <source>bis</source>
         <translation>to</translation>
+    </message>
+    <message>
+        <source>GP0 bis GP</source>
+        <translation>GP0 to GP</translation>
     </message>
     <message>
         <source>Die Suche legt Signale an die gewählten Kanäle, das Board verträgt das</source>
@@ -1363,6 +1546,14 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Anschließen</source>
         <translation>Connect</translation>
+    </message>
+    <message>
+        <source>• Blau umrandet: die Kanäle, auf denen gesucht wird. Mit GP0 anfangen und keinen auslassen, dann geht es am schnellsten.
+• GND mit GND des Boards verbinden, 3V3 und VBUS frei lassen.
+• Kurze, einzelne Drähte nehmen.</source>
+        <translation>• Outlined in blue: the channels to search. Begin with GP0 and leave none out, that is fastest.
+• Connect GND to GND of the board, leave 3V3 and VBUS free.
+• Use short single wires.</translation>
     </message>
     <message>
         <source>• Blau umrandet: die Kanäle, auf denen gesucht wird. An die unbekannten Punkte damit, vorher deren Spannung messen.
@@ -1407,6 +1598,14 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Kein JTAG gefunden</source>
         <translation>No JTAG found</translation>
+    </message>
+    <message>
+        <source>• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?
+• Meldet sich das Board nur beim Start, während der Suche aus- und einschalten.
+• Kurze Meldungen verpasst der JTAGulator leicht: noch einmal suchen oder einen Kanal mit kleinerer Nummer nehmen.</source>
+        <translation>• Is the board switched on, GND connected and the level right?
+• If the board only sends at start-up, switch it off and on during the search.
+• The JTAGulator easily misses short messages: search again, or use a channel with a lower number.</translation>
     </message>
     <message>
         <source>• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?
@@ -1467,8 +1666,16 @@ The recording has short gaps meanwhile.</translation>
         <translation>Connect with the JTAGulator</translation>
     </message>
     <message>
+        <source>Mit dem Pico verbinden</source>
+        <translation>Connect with the Pico</translation>
+    </message>
+    <message>
         <source>sofort und ohne Umstecken, aber nur etwa 20 Bilder/s</source>
         <translation>at once and without moving wires, but only about 20 samples/s</translation>
+    </message>
+    <message>
+        <source>ohne Umstecken, etwa 800 Bilder/s, dauert 7 Sekunden</source>
+        <translation>without moving a wire, about 800 samples/s, takes 7 seconds</translation>
     </message>
     <message>
         <source>Oder mit einem eigenen Adapter</source>
@@ -1499,8 +1706,8 @@ The recording has short gaps meanwhile.</translation>
         <translation>ProperProbe itself only works with JTAG, use OpenOCD for example for SWD. Often they are the same lines: SWCLK is TCK, SWDIO is TMS.</translation>
     </message>
     <message>
-        <source>Der Husky arbeitet mit 3,3 V und muss vorher in den MPSSE-Modus geschaltet werden.</source>
-        <translation>The Husky works with 3.3 V and has to be switched to MPSSE mode first.</translation>
+        <source>Der Husky arbeitet mit 3,3 V. Er braucht die Datei bitstream.bit aus der ChipWhisperer-Software 7 in Dokumente oder Downloads.</source>
+        <translation>The Husky works with 3.3 V. It needs the file bitstream.bit from the ChipWhisperer software 7 in Documents or Downloads.</translation>
     </message>
     <message>
         <source>Vorher prüfen, ob der Adapter den Pegel des Boards verträgt.</source>
@@ -1552,6 +1759,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Größe unbekannt</source>
         <translation>size unknown</translation>
+    </message>
+    <message>
+        <source>Größe wird beim ersten Lesen abgefragt</source>
+        <translation>size is read on first access</translation>
     </message>
     <message>
         <source>Flash (Programm)</source>
@@ -1661,6 +1872,10 @@ The recording has short gaps meanwhile.</translation>
         <translation>Check anyway</translation>
     </message>
     <message>
+        <source>Trotzdem lesen</source>
+        <translation>Read anyway</translation>
+    </message>
+    <message>
         <source>Abbrechen</source>
         <translation>Cancel</translation>
     </message>
@@ -1716,8 +1931,16 @@ The recording has short gaps meanwhile.</translation>
         <translation>The adapter does not answer</translation>
     </message>
     <message>
-        <source>Der ChipWhisperer ist nicht im MPSSE-Modus, zuerst mit seiner eigenen Software einschalten</source>
-        <translation>The ChipWhisperer is not in MPSSE mode, switch it on with its own software first</translation>
+        <source>Für den Husky fehlt die Datei bitstream.bit aus der ChipWhisperer-Software 7, Ordner hardware/firmware/cwhusky. Bitte nach Dokumente oder Downloads kopieren.</source>
+        <translation>The Husky needs the file bitstream.bit from the ChipWhisperer software 7, folder hardware/firmware/cwhusky. Please copy it to Documents or Downloads.</translation>
+    </message>
+    <message>
+        <source>Der Husky hat sich im JTAG-Modus nicht zurückgemeldet, bitte neu anstecken</source>
+        <translation>The Husky did not come back in JTAG mode, please plug it in again</translation>
+    </message>
+    <message>
+        <source>Das FPGA im Husky startet nicht richtig, bitte neu anstecken</source>
+        <translation>The FPGA in the Husky does not start properly, please plug it in again</translation>
     </message>
     <message>
         <source>Das Board hat keine Spannung (VTref am J-Link)</source>
@@ -1756,6 +1979,10 @@ The recording has short gaps meanwhile.</translation>
         <translation>Looking for the chain …</translation>
     </message>
     <message>
+        <source>Bereite den Husky vor, das dauert einige Sekunden …</source>
+        <translation>Preparing the Husky, this takes a few seconds …</translation>
+    </message>
+    <message>
         <source>Chip %1: mehrere BSDL-Dateien passen, bitte das Gehäuse prüfen</source>
         <translation>Chip %1: several BSDL files fit, please check the package</translation>
     </message>
@@ -1781,6 +2008,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Demo-Board (Simulation)</source>
         <translation>Demo board (simulation)</translation>
+    </message>
+    <message>
+        <source>ab %1 s %2</source>
+        <translation>from %1 s %2</translation>
     </message>
     <message>
         <source>Nicht verbunden</source>
@@ -1821,6 +2052,10 @@ The recording has short gaps meanwhile.</translation>
     <message>
         <source>Speicher voll, Aufzeichnung angehalten</source>
         <translation>Memory full, recording stopped</translation>
+    </message>
+    <message>
+        <source>Adapter getrennt, warte auf ihn</source>
+        <translation>Adapter unplugged, waiting for it</translation>
     </message>
     <message>
         <source>Zum Wechseln der BSDL-Datei zuerst anhalten</source>
@@ -1963,8 +2198,8 @@ The recording has short gaps meanwhile.</translation>
         <translation>Go back to the original program in the red section first</translation>
     </message>
     <message>
-        <source>Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, Reset (F8) oder Trennen</source>
-        <translation>Chip %1: ProperProbe now drives its pins (EXTEST). Back with Watch, Reset (F8) or Disconnect</translation>
+        <source>Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, JTAG-Reset oder Trennen</source>
+        <translation>Chip %1: ProperProbe now drives its pins (EXTEST). Back with Watch, JTAG reset or Disconnect</translation>
     </message>
     <message>
         <source>Chip %1 wird ausgelassen (BYPASS)</source>

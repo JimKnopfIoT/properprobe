@@ -324,11 +324,18 @@ void Jtagulator::closeJtag()
 
 void Jtagulator::clock(const Bits &tms, const Bits &tdi, Bits *tdo)
 {
-    constexpr size_t Most = 2048; // fits into its receive buffer
+    const auto part = [](size_t left) { return std::min<size_t>(left, 2048); }; // fits into its receive buffer
+    if (!shiftBits(*line_, tms, tdi, tdo, part, true))
+        throw TransportError("the JTAGulator does not answer as expected");
+}
+
+bool shiftBits(SerialLine &line, const Bits &tms, const Bits &tdi, Bits *tdo, size_t (*part)(size_t left), bool wholeHead)
+{
     if (tdo)
         tdo->clear();
-    for (size_t at = 0; at < tms.size(); at += Most) {
-        const size_t n = std::min(Most, tms.size() - at), bytes = (n + 7) / 8;
+    for (size_t at = 0, n; at < tms.size(); at += n) {
+        n = part(tms.size() - at);
+        const size_t bytes = (n + 7) / 8;
         std::string out{'\x05', char(n >> 8), char(n & 0xff)};
         const std::string head = out;
         for (size_t i = 0; i < bytes; ++i) {
@@ -339,20 +346,21 @@ void Jtagulator::clock(const Bits &tms, const Bits &tdi, Bits *tdo)
             }
             out += {char(d), char(m)};
         }
-        line_->write(out);
+        line.write(out);
         std::string in;
         const auto deadline = Clock::now() + std::chrono::seconds(3);
         while (in.size() < bytes + 3) {
             const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
             if (left <= 0)
-                throw TransportError("the JTAGulator does not answer as expected");
-            in += line_->read(int(left));
+                return false;
+            in += line.read(int(left));
         }
-        if (in.size() > bytes + 3 || in.compare(0, 3, head) != 0)
-            throw TransportError("the JTAGulator does not answer as expected");
+        if (in.size() > bytes + 3 || (wholeHead ? in.compare(0, 3, head) != 0 : in[0] != head[0] || in[2] != head[2]))
+            return false;
         for (size_t i = 0; tdo && i < n; ++i)
             tdo->push_back(uint8_t(in[3 + i / 8]) >> (i % 8) & 1);
     }
+    return true;
 }
 
 namespace {
@@ -405,21 +413,28 @@ void Jtagulator::send(const std::string &text)
     line_->write(s);
 }
 
-int Jtagulator::findRxd(const UartPins &pins, int first, int last, std::string *sample, const std::function<bool(double)> &progress)
+int UartFinder::findRxd(const UartPins &pins, int first, int last, std::string *sample, const std::function<bool(double)> &progress)
 {
+    const auto collect = [&](int milliseconds) {
+        const auto deadline = Clock::now() + std::chrono::milliseconds(milliseconds);
+        std::string s;
+        while (Clock::now() < deadline)
+            s += receive(20);
+        return s;
+    };
     const auto answers = [&](int rounds, bool ask) { // in how many of the rounds something came
         int n = 0;
         for (int i = 0; i < rounds && n == i; ++i) {
-            while (!line_->read(30).empty())
+            while (!receive(30).empty())
                 ;
             if (ask)
                 send("\r");
-            n += !until("\x18", 150).empty();
+            n += !collect(150).empty();
         }
         return n;
     };
     openTerminal({pins.txd, -1, pins.baud});
-    const std::string heard = std::exchange(early_, {}) + until("\x18", 1500); // never comes, so this waits
+    const std::string heard = collect(1500);
     const bool always = answers(4, false) == 4;
     closeTerminal();
     if (sample)

@@ -86,7 +86,7 @@ int main(int argc, char **argv)
     QObject *root = engine.rootObjects().first();
     const QString extra = args.value(open);
     // Windows of their own, and dialogs inside the main window.
-    const QStringList windows{"jtag", "query", "i2c", "danger", "firmware", "pins", "pins-swd", "pins-bypass", "pins-uart", "pins-terminal"}, dialogs{"device", "extest", "chips"};
+    const QStringList windows{"jtag", "query", "i2c", "danger", "firmware", "pins", "pins-swd", "pins-bypass", "pins-uart", "pins-terminal", "pins-pico", "pins-pico-wires", "pins-pico-uart"}, dialogs{"device", "extest", "chips"};
     QTimer wait; // until the chain and its pins are known
     QObject::connect(&wait, &QTimer::timeout, &app, [&, root] {
         const int pin = session.findPin(extra);

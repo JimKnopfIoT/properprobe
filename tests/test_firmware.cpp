@@ -405,3 +405,86 @@ TEST(Firmware, KeepsHuskyInBootLoaderOnTrouble)
     EXPECT_EQ(kindOf([&] { writeSamba(deaf, f); }), Kind::NoBootLoader);
     EXPECT_EQ(kindOf([&] { writeSamba(deaf, readFirmware(jtagulatorFile("1.12"))); }), Kind::UnknownFile);
 }
+
+namespace {
+
+std::string word32(uint32_t v) { return {char(v), char(v >> 8), char(v >> 16), char(v >> 24)}; }
+std::string picoFile(size_t pages, uint32_t family = 0xe48bff56, const std::string &name = "github.com/Aodrulez/blueTag")
+{
+    std::string out;
+    for (size_t i = 0; i < pages; ++i) {
+        std::string data(476, '\0');
+        for (size_t k = 0; k < 256; ++k)
+            data[k] = char(i * 31 + k);
+        if (i == 1)
+            data.replace(0, 60, (name + std::string(60, '\0')).substr(0, 60));
+        if (i == 2)
+            data.replace(0, 14, std::string("\0" "2.1.2+uart1\0\0", 14));
+        out += word32(0x0a324655) + word32(0x9e5d5157) + word32(0x2000) + word32(uint32_t(0x10000000 + i * 256)) + word32(256)
+            + word32(uint32_t(i)) + word32(uint32_t(pages)) + word32(family) + data + word32(0x0ab16f30);
+    }
+    return out;
+}
+
+struct SimPico : PicoFlash {
+    std::string flash = std::string(65536, 'x');
+    int writes = 0, failAt = -1;
+    bool restarted = false, flaw = false;
+    void erase(uint32_t at, uint32_t size) override { flash.replace(at - Start, size, std::string(size, '\xff')); }
+    void write(uint32_t at, const std::string &data) override
+    {
+        if (writes++ == failAt)
+            throw FirmwareError(Kind::Transfer, "unplugged");
+        EXPECT_EQ(flash.substr(at - Start, data.size()), std::string(data.size(), '\xff')); // erased
+        flash.replace(at - Start, data.size(), data);
+    }
+    std::string read(uint32_t at, uint32_t size) override
+    {
+        std::string s = flash.substr(at - Start, size);
+        s[7] = char(s[7] ^ int(flaw));
+        return s;
+    }
+    void restart() override { restarted = true; }
+};
+
+} // namespace
+
+TEST(Firmware, ReadsUf2ForThePico)
+{
+    const auto f = readFirmware(picoFile(40));
+    EXPECT_EQ(f.device, FirmwareDevice::Pico);
+    EXPECT_EQ(f.version, "2.1.2+uart1");
+    EXPECT_EQ(f.bytes.size(), 40u * 256);
+    EXPECT_EQ(f.bytes[39 * 256 + 5], char(39 * 31 + 5));
+    const auto kind = [](std::string b) {
+        try {
+            readFirmware(std::move(b));
+        } catch (const FirmwareError &e) {
+            return e.kind;
+        }
+        return Kind::NotBack;
+    };
+    EXPECT_EQ(kind(picoFile(40).substr(0, 39 * 512)), Kind::Damaged);
+    EXPECT_EQ(kind(picoFile(40).substr(0, 20000)), Kind::Damaged);
+    EXPECT_EQ(kind(picoFile(40, 0xe48bff59)), Kind::UnknownFile); // RP2350
+    EXPECT_EQ(kind(picoFile(40, 0xe48bff56, "something else")), Kind::UnknownFile);
+}
+
+TEST(Firmware, WritesThePico)
+{
+    const auto f = readFirmware(picoFile(40)); // two and a half sectors
+    SimPico p;
+    writePico(p, f);
+    EXPECT_EQ(p.flash.substr(0, f.bytes.size()), f.bytes);
+    EXPECT_EQ(p.flash[3 * 4096], 'x'); // not touched
+    EXPECT_TRUE(p.restarted);
+
+    SimPico broken;
+    broken.failAt = 2;
+    EXPECT_THROW(writePico(broken, f), FirmwareError);
+    EXPECT_EQ(broken.flash.substr(0, 256), std::string(256, '\xff')); // starts the boot loader
+    SimPico flaw;
+    flaw.flaw = true;
+    EXPECT_THROW(writePico(flaw, f), FirmwareError);
+    EXPECT_FALSE(flaw.restarted);
+}

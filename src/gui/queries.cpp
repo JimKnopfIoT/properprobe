@@ -7,6 +7,8 @@
 
 #include <QFile>
 
+#include <utility>
+
 using namespace properprobe;
 
 static QString hex(uint32_t v) { return "0x" + QString("%1").arg(v, 8, 16, QChar('0')).toUpper(); }
@@ -25,6 +27,37 @@ int debuggableChip(const std::vector<Device> &chips)
     return -1;
 }
 
+// The memory of an STM32F1. Without `asked` the sizes and the protection of the
+// chip are not known yet.
+static QVariantList memoryMap(uint32_t type, bool asked, int flashKb, int ramKb, bool locked)
+{
+    QVariantList l;
+    const auto region = [&](const QString &name, uint32_t start, int size, bool readable, const QString &note) {
+        l << QVariantMap{{"name", name}, {"start", hex(start)}, {"address", start}, {"size", size}, {"readable", readable}, {"known", asked}, {"note", note}};
+    };
+    const QString unknown = asked ? Queries::tr("Größe unbekannt") : Queries::tr("Größe wird beim ersten Lesen abgefragt");
+    region(Queries::tr("Flash (Programm)"), 0x08000000, flashKb * 1024, !asked || (flashKb && !locked),
+           locked ? Queries::tr("durch den Ausleseschutz gesperrt") : flashKb ? QString() : unknown);
+    if (type == 0x412 || type == 0x410 || type == 0x414) // elsewhere in the other lines
+        region(Queries::tr("Systemspeicher (Bootloader)"), 0x1ffff000, 2048, true, {});
+    region(Queries::tr("Options-Bytes"), 0x1ffff800, 16, true, {});
+    region(Queries::tr("RAM"), 0x20000000, ramKb * 1024, !asked || ramKb > 0, ramKb ? Queries::tr("ändert sich während des Lesens") : unknown);
+    region(Queries::tr("Peripherie"), 0x40000000, 0, false, Queries::tr("wird nicht gelesen, das könnte den Betrieb stören"));
+    region(Queries::tr("Prozessor und Debug"), 0xe0000000, 0, false, Queries::tr("wird nicht gelesen"));
+    return l;
+}
+
+QVariantList Queries::regions() const
+{
+    if (!regions_.isEmpty())
+        return regions_;
+    const std::vector<Device> chips = chips_();
+    const int d = debuggableChip(chips);
+    if (d < 0)
+        return {};
+    return memoryMap(chips[size_t(d)].idcode.value_or(0) >> 12 & 0xfff, false, 0, 0, false);
+}
+
 int Queries::device() const { return debuggableChip(chips_()); }
 
 void Queries::reset()
@@ -38,6 +71,7 @@ void Queries::reset()
     regions_.clear();
     data_.clear();
     size_ = 0;
+    wanted_ = 0;
     emit changed();
 }
 
@@ -86,28 +120,27 @@ void Queries::onChecked(int job, const QVariantMap &r)
     fact(tr("Schreibschutz"), write == 0xffffffff ? tr("aus") : tr("aktiv für Teile des Flash (%1)").arg(hex(write)));
     if (r["error"].toBool())
         fact(tr("Options-Bytes"), tr("fehlerhaft"));
-    const auto region = [&](const QString &name, uint32_t start, int size, bool readable, const QString &note) {
-        regions_ << QVariantMap{{"name", name}, {"start", hex(start)}, {"address", start}, {"size", size}, {"readable", readable}, {"note", note}};
-    };
-    const QString unknown = tr("Größe unbekannt");
-    region(tr("Flash (Programm)"), 0x08000000, flash * 1024, flash && !locked, locked ? tr("durch den Ausleseschutz gesperrt") : flash ? QString() : unknown);
-    const uint32_t type = id & 0xfff;
-    if (type == 0x412 || type == 0x410 || type == 0x414) // elsewhere in the other lines
-        region(tr("Systemspeicher (Bootloader)"), 0x1ffff000, 2048, true, {});
-    region(tr("Options-Bytes"), 0x1ffff800, 16, true, {});
-    region(tr("RAM"), 0x20000000, ram * 1024, ram > 0, ram ? tr("ändert sich während des Lesens") : unknown);
-    region(tr("Peripherie"), 0x40000000, 0, false, tr("wird nicht gelesen, das könnte den Betrieb stören"));
-    region(tr("Prozessor und Debug"), 0xe0000000, 0, false, tr("wird nicht gelesen"));
+    regions_ = memoryMap(id & 0xfff, true, flash, ram, locked);
     emit changed();
+    if (const uint32_t wanted = std::exchange(wanted_, 0))
+        for (int i = 0; i < regions_.size(); ++i)
+            if (regions_[i].toMap()["address"].toUInt() == wanted)
+                dump(i);
 }
 
 void Queries::dump(int i)
 {
-    if (busy_ || i < 0 || i >= regions_.size() || device() < 0)
+    const QVariantList all = regions();
+    if (busy_ || i < 0 || i >= all.size() || device() < 0)
         return;
-    const QVariantMap r = regions_[i].toMap();
+    const QVariantMap r = all[i].toMap();
     if (!r["readable"].toBool())
         return;
+    if (!r["known"].toBool()) {
+        check();
+        wanted_ = r["address"].toUInt();
+        return;
+    }
     ++job_;
     busy_ = true;
     message_.clear();

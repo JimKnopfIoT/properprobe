@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "adapters.h"
+#include "bluetag.h"
+#include "husky.h"
 #include "chain.h"
 #include "firmware.h"
 #include "jtagulator.h"
+#include "match.h"
 #include "pins.h"
 #include "simchain.h"
 
@@ -97,6 +100,8 @@ static Options parseOptions(int argc, char **argv)
                     throw std::runtime_error("unknown adapter '" + v + "', see 'properprobe-cli list'");
             } else if (a == "--serial") {
                 o.serial = v;
+            } else if (a == "--fpga") {
+                setHuskyFolders({v});
             } else if (a == "--freq") {
                 o.frequency = std::stod(v);
             } else if (a == "--count") {
@@ -207,6 +212,34 @@ static int hardware(bool sampling, int argc, char **argv)
     return good ? 0 : 1;
 }
 
+// The same with a blueTag, which has fewer choices.
+static int blueTagPins(const std::string &path, const std::string &kind, int first, int last)
+{
+    if (first != 0 || (kind != "jtag" && kind != "swd"))
+        throw std::runtime_error("a blueTag searches for jtag or swd, from channel 0 on");
+    BlueTag b([&] { return openSerialPort(path, 115200); });
+    std::printf("blueTag, firmware %s\n", b.version().empty() ? "unknown" : b.version().c_str());
+    const auto progress = [](double p) {
+        std::fprintf(stderr, "\r%3.0f %%", p * 100);
+        return true;
+    };
+    const int channels = std::min(last + 1, BlueTag::Channels);
+    const auto found = kind == "swd" ? b.searchSwd(channels, progress) : b.searchJtag(channels, progress);
+    std::fprintf(stderr, "\r");
+    for (const auto &f : found) {
+        if (kind == "swd")
+            std::printf("SWCLK GP%d  SWDIO GP%d\n", f.swd.swclk, f.swd.swdio);
+        else
+            std::printf("TDI GP%d  TDO GP%d  TCK GP%d  TMS GP%d   --adapter bluetag --serial %s\n", f.jtag.tdi, f.jtag.tdo, f.jtag.tck,
+                        f.jtag.tms, blueTagAddress(f.jtag).c_str());
+        for (uint32_t id : f.ids)
+            std::printf("  0x%08X  %s\n", unsigned(id), manufacturer(id));
+    }
+    if (found.empty())
+        std::printf("Nothing found\n");
+    return found.empty();
+}
+
 // Finds the JTAG, SWD or UART pins of an unknown board with a JTAGulator.
 static int searchPins(int argc, char **argv)
 {
@@ -229,10 +262,16 @@ static int searchPins(int argc, char **argv)
     }
     if (argc % 2 || volts == 0)
         throw std::runtime_error("--volts is needed, the signal level of the board");
+    for (const auto &p : listSerialPorts(BlueTag::Vid, BlueTag::Pid))
+        if (p.path == port || (port.empty() && listSerialPorts(Jtagulator::Vid, Jtagulator::Pid).empty())) {
+            if (volts != 3.3)
+                throw std::runtime_error("a blueTag works with 3.3 volts only");
+            return blueTagPins(p.path, kind, first, last);
+        }
     if (port.empty()) {
         const auto ports = listSerialPorts(Jtagulator::Vid, Jtagulator::Pid);
         if (ports.size() != 1)
-            throw std::runtime_error(ports.empty() ? "no JTAGulator found" : "several serial ports found, choose one with --port");
+            throw std::runtime_error(ports.empty() ? "no JTAGulator or blueTag found" : "several serial ports found, choose one with --port");
         port = ports[0].path;
     }
     Jtagulator j(openSerialPort(port, 115200));
@@ -309,8 +348,9 @@ static int firmware(int argc, char **argv)
         throw std::runtime_error(std::string("cannot read ") + argv[0]);
     const FirmwareFile f = readFirmware({std::istreambuf_iterator<char>(in), {}});
     const bool husky = f.device == FirmwareDevice::Husky;
-    std::printf("Firmware for a %s %s, %zu bytes\n", husky ? "ChipWhisperer Husky, built on" : "JTAGulator, version", f.version.c_str(), f.bytes.size());
-    if (husky && trial)
+    const bool pico = f.device == FirmwareDevice::Pico;
+    std::printf("Firmware for a %s %s, %zu bytes\n", pico ? "Raspberry Pi Pico, blueTag" : husky ? "ChipWhisperer Husky, built on" : "JTAGulator, version", f.version.c_str(), f.bytes.size());
+    if ((husky || pico) && trial)
         throw std::runtime_error("--trial works with a JTAGulator only");
     if (!write && !trial)
         return 0;
@@ -318,7 +358,15 @@ static int firmware(int argc, char **argv)
         static const char *const names[] = {"Trial in RAM", "Erasing", "Writing", "Comparing", "Restarting"};
         std::fprintf(stderr, "\r%-13s %3.0f %%", names[int(s)], p * 100);
     };
-    if (husky) {
+    if (pico) {
+        if (port.empty() && !picosInBootLoader()) {
+            const auto ports = listSerialPorts(BlueTag::Vid, BlueTag::Pid);
+            if (ports.size() != 1)
+                throw std::runtime_error(ports.empty() ? "no Pico found, hold BOOTSEL while plugging it in" : "several blueTags found, choose one with --port");
+            port = ports[0].path;
+        }
+        updatePico(port, f, show);
+    } else if (husky) {
         if (port.empty() && serial.empty()) {
             const auto all = listHuskys();
             if (all.size() != 1)
@@ -365,8 +413,9 @@ int main(int argc, char **argv)
                          "       properprobe-cli list\n"
                          "       properprobe-cli detect [options]\n"
                          "       properprobe-cli sample --bsdl 0=FILE.bsd [--count N] [options]   prints pins, then changes\n"
-                         "       properprobe-cli pins --volts 3.3 [--for jtag|bypass|swd|uart] [--channels 0-23] [--port /dev/ttyUSB0]   with a JTAGulator\n"
-                         "       properprobe-cli firmware FILE [--trial | --write] [--port P] [--serial S]   for a JTAGulator or Husky itself\n"
-                         "Options: --adapter ID  --serial S  --freq HZ (default 1000000)  --bsdl NUMBER=FILE\n");
+                         "       properprobe-cli pins --volts 3.3 [--for jtag|bypass|swd|uart] [--channels 0-23] [--port /dev/ttyUSB0]   with a JTAGulator or blueTag\n"
+                         "       properprobe-cli firmware FILE [--trial | --write] [--port P] [--serial S]   for a JTAGulator, Husky or Pico itself\n"
+                         "Options: --adapter ID  --serial S  --freq HZ (default 1000000)  --bsdl NUMBER=FILE\n"
+                         "         --fpga FOLDER with bitstream.bit of the ChipWhisperer software, for a Husky\n");
     return 2;
 }

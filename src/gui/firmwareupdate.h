@@ -12,7 +12,7 @@
 #include <optional>
 #include <thread>
 
-// Puts new firmware on a JTAGulator or a ChipWhisperer Husky. It cannot be
+// Puts new firmware on a JTAGulator, a ChipWhisperer Husky or a Raspberry Pi Pico. It cannot be
 // cancelled, as the device would be left without firmware.
 class FirmwareUpdate : public QObject {
     Q_OBJECT
@@ -25,7 +25,7 @@ class FirmwareUpdate : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString fileName READ fileName NOTIFY changed)
     Q_PROPERTY(QString fileInfo READ fileInfo NOTIFY changed)
-    Q_PROPERTY(QString fileKind READ fileKind NOTIFY changed) // jtagulator, husky, or empty if unusable
+    Q_PROPERTY(QString fileKind READ fileKind NOTIFY changed) // jtagulator, husky, pico, or empty if unusable
 public:
     using Writer = std::function<void(const QVariantMap &device, const properprobe::FirmwareFile &, const properprobe::FirmwareProgress &, bool trialOnly)>;
     explicit FirmwareUpdate(QObject *parent = nullptr);

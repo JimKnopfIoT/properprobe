@@ -7,6 +7,7 @@
 #include "danger.h"
 #include "firmwareupdate.h"
 #include "pinsearch.h"
+#include "pinroles.h"
 #include "queries.h"
 #include "traffic.h"
 #include "worker.h"
@@ -26,7 +27,7 @@ struct PackagePin {
 // Everything the user interface works with.
 class Session : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString state READ state NOTIFY stateChanged) // idle, ready, running, lost
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged) // idle, ready, running, lost, unplugged
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool demo READ demo NOTIFY stateChanged)
@@ -51,6 +52,7 @@ class Session : public QObject {
     Q_PROPERTY(QObject *danger READ danger CONSTANT)
     Q_PROPERTY(QObject *pinSearch READ pinSearch CONSTANT)
     Q_PROPERTY(QObject *firmware READ firmware CONSTANT)
+    Q_PROPERTY(PinRoles *roles READ roles CONSTANT)
     Q_PROPERTY(bool surveying READ surveying WRITE setSurveying NOTIFY surveyingChanged)
     Q_PROPERTY(PinFilter *pins READ pins CONSTANT)
     Q_PROPERTY(PinFilter *watch READ watch CONSTANT)
@@ -87,6 +89,7 @@ public:
     QObject *danger() { return &danger_; }
     QObject *pinSearch() { return &pinSearch_; }
     QObject *firmware() { return &firmware_; }
+    PinRoles *roles() { return &roles_; }
     bool surveying() const { return settings_.value("surveying", true).toBool(); }
     void setSurveying(bool on);
     PinFilter *pins() { return &pinFilter_; }
@@ -99,6 +102,11 @@ public:
     std::vector<PackagePin> packagePins(int device) const;
 
     void languageChanged();
+    // Searched for BSDL files in addition to bsdlFolder().
+    void setSearchFolders(const QStringList &l) { searchFolders_ = l; }
+    // Whether an adapter that disappears while recording is waited for, with
+    // the state "unplugged". Otherwise the recording ends.
+    void setReconnecting(bool on) { reconnecting_ = on; }
     Q_INVOKABLE void refreshAdapters();
     Q_INVOKABLE void openAdapter(const QString &id, const QString &serial, double frequency);
     Q_INVOKABLE void openDemo();
@@ -132,6 +140,15 @@ public:
     Q_INVOKABLE QVariantMap lineReport() { return traffic::line(worker_); }
     Q_INVOKABLE QString pinLabel(int pin) const;
     Q_INVOKABLE QString pinFunction(int pin) const; // e.g. USART1_TX, empty if unknown
+    // What it is used for at the cursor or now: read from the chip, seen in its
+    // signal, or only possible.
+    struct PinUseText {
+        QString text;
+        enum Source { Unknown, Possible, Seen, Read } source = Unknown;
+        bool used = true; // false: switched off
+    };
+    PinUseText pinUse(int pin) const;
+    QString pinUseDetail(int pin) const; // with its changes, empty if it was not read
     Q_INVOKABLE QStringList pinLabels() const;
     Q_INVOKABLE QVariantMap suggestI2c() const; // pins scl and sda, -1: unknown
     Q_INVOKABLE int findPin(const QString &label) const;
@@ -194,6 +211,8 @@ private:
     QJsonObject rowToJson(const WaveRow &w) const;
     std::optional<WaveRow> rowFromJson(const QJsonObject &o) const;
     void tick();
+    void lost();
+    void reconnect();
     void setStatus(const QString &s);
     void updateState(bool live);
     void pinsChanged(); // watch list or names
@@ -223,7 +242,11 @@ private:
     WaveModel waves_;
     QJsonObject pending_; // project waiting for its chain
     std::map<QString, QStringList> busHistory_; // by bus name, newest first
-    QTimer timer_;
+    QStringList searchFolders_;
+    Opener opener_; // of the current adapter
+    bool reconnecting_ = false, reconnectBusy_ = false;
+    int connection_ = 0; // changes when an answer of reconnect() is no longer wanted
+    QTimer timer_, reconnectTimer_;
     QElapsedTimer rateTimer_;
     long rateSamples_ = 0;
     double rate_ = 0;
@@ -234,6 +257,7 @@ private:
     Queries queries_{worker_, [this] { return chips(); }};
     PinSearch pinSearch_;
     FirmwareUpdate firmware_;
+    PinRoles roles_{worker_, [this] { return chips(); }};
     Danger danger_{worker_, [this] { return chips(); }};
     Worker worker_; // last member: its thread ends before the rest goes away
 };

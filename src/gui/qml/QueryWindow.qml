@@ -10,6 +10,7 @@ Window {
     id: root
     readonly property var q: session.queries
     property bool asking: false
+    property int wanted: -1 // region to read after the warning, -1: only check
     width: 860; height: 760
     minimumWidth: 620; minimumHeight: 480
     color: "#171820"
@@ -50,8 +51,8 @@ Window {
                 }
                 Row {
                     spacing: 8
-                    PmButton { visible: !root.asking; text: qsTr("Ausleseschutz prüfen"); enabled: root.q.available && !root.q.busy; onClicked: root.asking = true }
-                    PmButton { visible: root.asking; text: qsTr("Trotzdem prüfen"); accent: Pm5.orange; onClicked: { root.asking = false; root.q.check() } }
+                    PmButton { visible: !root.asking; text: qsTr("Ausleseschutz prüfen"); enabled: root.q.available && !root.q.busy; onClicked: { root.wanted = -1; root.asking = true } }
+                    PmButton { visible: root.asking; text: root.wanted < 0 ? qsTr("Trotzdem prüfen") : qsTr("Trotzdem lesen"); accent: Pm5.orange; onClicked: { root.asking = false; if (root.wanted < 0) root.q.check(); else root.q.dump(root.wanted) } }
                     PmButton { visible: root.asking; text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: root.asking = false }
                 }
                 Text { visible: text.length > 0; width: parent.width; wrapMode: Text.WordWrap; text: root.q.message; color: Pm5.blue; font.pixelSize: 12 }
@@ -69,7 +70,7 @@ Window {
                 objectName: "region"
                 required property var modelData
                 required property int index
-                readonly property color accent: modelData.readable ? Pm5.green : modelData.size > 0 ? Pm5.red : Pm5.grey
+                readonly property color accent: !modelData.known ? Pm5.grey : modelData.readable ? Pm5.green : modelData.size > 0 ? Pm5.red : Pm5.grey
                 width: content.width; height: 34; radius: 10
                 color: Pm5.alpha(accent, 0.07); border.color: Pm5.alpha(accent, 0.4)
                 Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: region.modelData.start; color: Pm5.blue; font.family: "monospace"; font.pixelSize: 12 }
@@ -81,8 +82,15 @@ Window {
                     anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     implicitHeight: 26; text: qsTr("Abzug")
                     opacity: region.modelData.readable ? (enabled ? 1 : 0.35) : 0
-                    enabled: region.modelData.readable && !root.q.busy
-                    onClicked: root.q.dump(region.index)
+                    enabled: region.modelData.readable && !root.q.busy && !root.asking
+                    onClicked: {
+                        if (region.modelData.known) {
+                            root.q.dump(region.index)
+                        } else { // the first access to the chip
+                            root.wanted = region.index
+                            root.asking = true
+                        }
+                    }
                 }
             }
         }

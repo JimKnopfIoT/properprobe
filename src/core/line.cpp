@@ -291,6 +291,7 @@ std::string pinFunction(const std::string &entity, const std::string &port)
     static const std::map<std::string, std::string> f1{
         {"PA2", "USART2_TX"}, {"PA3", "USART2_RX"}, {"PA4", "SPI1_NSS"}, {"PA5", "SPI1_SCK"},
         {"PA6", "SPI1_MISO"}, {"PA7", "SPI1_MOSI"}, {"PA9", "USART1_TX"}, {"PA10", "USART1_RX"},
+        {"JTMS", "SWDIO"}, {"JTCK", "SWCLK"},
         {"PA11", "USB_DM / CAN_RX"}, {"PA12", "USB_DP / CAN_TX"},
         {"PB6", "I2C1_SCL / USART1_TX (R)"}, {"PB7", "I2C1_SDA / USART1_RX (R)"},
         {"PB8", "I2C1_SCL (R) / CAN_RX (R)"}, {"PB9", "I2C1_SDA (R) / CAN_TX (R)"},

@@ -38,9 +38,28 @@ struct PinReport {
     bool reliable() const; // every answer was the same, and there was one
 };
 
+// Finds the UART pins of a board and talks to it.
+class UartFinder {
+public:
+    virtual ~UartFinder() = default;
+    virtual int maxBaud() const = 0; // for the terminal
+    // Listens without driving any channel until the board has sent something,
+    // `seconds` at most. rxd stays unknown.
+    virtual std::vector<UartPins> listenUart(int first, int last, double seconds, const std::function<bool(double)> &progress = {}) = 0;
+    // The channel on which the board answers to the return key, or -1. `sample`
+    // gets what it sent meanwhile.
+    int findRxd(const UartPins &pins, int first, int last, std::string *sample = nullptr,
+                const std::function<bool(double)> &progress = {});
+    // Connects the board to send() and receive(). Without rxd it only listens.
+    virtual void openTerminal(const UartPins &pins) = 0;
+    virtual void closeTerminal() = 0;
+    virtual void send(const std::string &text) = 0;
+    virtual std::string receive(int milliseconds) = 0;
+};
+
 // Finds the JTAG, SWD or UART pins of an unknown board with a JTAGulator, through the text
 // menu of its original firmware (1.11 and 1.12). Throws TransportError.
-class Jtagulator {
+class Jtagulator : public UartFinder {
 public:
     static constexpr int Channels = 24;
     static constexpr uint16_t Vid = 0x0403, Pid = 0x6001; // any FT232R, not only this device
@@ -66,19 +85,13 @@ public:
     std::vector<SwdPins> searchSwd(int first, int last, const std::function<bool(double)> &progress = {});
     std::vector<uint32_t> readSwdId(const SwdPins &pins);
 
-    // Listens without driving any channel until the board has sent something,
-    // `seconds` at most. rxd stays unknown.
-    static constexpr int MaxBaud = 307200; // for the terminal
-    std::vector<UartPins> listenUart(int first, int last, double seconds, const std::function<bool(double)> &progress = {});
-    // The channel on which the board answers to the return key, or -1. `sample`
-    // gets what it sent meanwhile.
-    int findRxd(const UartPins &pins, int first, int last, std::string *sample = nullptr,
-                const std::function<bool(double)> &progress = {});
-    // Connects the board to send() and receive(). Without rxd it only listens.
-    void openTerminal(const UartPins &pins);
-    void closeTerminal();
-    void send(const std::string &text);
-    std::string receive(int milliseconds);
+    static constexpr int MaxBaud = 307200;
+    int maxBaud() const override { return MaxBaud; }
+    std::vector<UartPins> listenUart(int first, int last, double seconds, const std::function<bool(double)> &progress = {}) override;
+    void openTerminal(const UartPins &pins) override;
+    void closeTerminal() override;
+    void send(const std::string &text) override;
+    std::string receive(int milliseconds) override;
 
     // Lets the board be used through clock() like with any other adapter.
     void openJtag(const JtagPins &pins); // all four must be known
@@ -106,6 +119,11 @@ private:
     Menu menu_ = Menu::Main;
     bool powered_ = false, terminal_ = false, shifting_ = false;
 };
+
+// Shifts with the OpenOCD protocol of the Bus Pirate. False if the answer is wrong;
+// `part`: how many of the bits left go into the next packet, `wholeHead`: the
+// answer has to repeat the length completely.
+bool shiftBits(SerialLine &line, const Bits &tms, const Bits &tdi, Bits *tdo, size_t (*part)(size_t left), bool wholeHead);
 
 // `address` is the serial number, the voltage and the channels of TDI, TDO, TCK
 // and TMS, for example "A1B2C3@3.3:0,22,7,11".

@@ -5,8 +5,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// The JTAGulator: finds the pins of an unknown board. After that the board is
-// used with it or with a faster adapter.
+// The JTAGulator or a Pico with blueTag: finds the pins of an unknown board.
+// After that the board is used with it or with a faster adapter.
 Item {
     id: root
     signal closed()
@@ -15,16 +15,29 @@ Item {
     property string port: ""
     property bool husky: false
     property string kind: "jtag"
-    readonly property int needed: kind === "swd" ? 2 : kind === "bypass" ? 4 : kind === "uart" ? 1 : 3
+    readonly property bool pico: s.isBlueTag(port)
+    onPicoChanged: {
+        if (!pico) return
+        if (kind === "bypass") kind = "jtag"
+        if (Number(last.text) > 15) last.text = "15"
+    }
+    readonly property int needed: kind === "uart" ? 1 : kind === "swd" ? 2 : pico || kind === "bypass" ? 4 : 3
     function choose() { // the first real device, if there is one
         if (!s.ports.some(p => p.path === port)) port = s.ports.length ? s.ports[0].path : ""
     }
     function show() { if (!s.busy) { s.refresh(); understood.checked = false } choose() }
-    function begin() { log.clear(); s.start(port, Number(volts.text.replace(",", ".")), Number(first.text), Number(last.text), kind) }
+    function begin() { log.clear(); s.start(port, Number(volts.text.replace(",", ".")), pico ? 0 : Number(first.text), Number(last.text), kind) }
     function demo(what) { // for screenshots
         show(); port = "sim"
         terminalToo = what === "terminal"
-        if (terminalToo) what = "uart"
+        if (what.startsWith("pico")) { // a real one
+            port = s.ports[0].path; last.text = "3"
+            if (what === "pico-wires") return
+            terminalToo = what === "pico-uart"
+            if (terminalToo) { last.text = "7"; kind = "uart" }
+            what = ""
+        }
+        if (what === "terminal") what = "uart"
         if (what) kind = what
         if (what === "bypass") { first.text = "2"; last.text = "13" }
         if (what === "uart") { first.text = "16"; last.text = "19" }
@@ -75,7 +88,7 @@ Item {
                         text: root.s.terminal ? "TERMINAL" : root.s.busy ? qsTr("SUCHE LÄUFT") : header.found ? qsTr("GEFUNDEN") : "READY"
                         color: header.accent; font.pixelSize: 19; font.bold: true
                     }
-                    Text { text: "JTAGulator" + (root.s.firmware ? "  ·  Firmware " + root.s.firmware : ""); color: Pm5.text; font.pixelSize: 13; opacity: 0.85 }
+                    Text { text: (root.pico ? "Raspberry Pi Pico, blueTag" : "JTAGulator") + (root.s.firmware ? "  ·  Firmware " + root.s.firmware : ""); color: Pm5.text; font.pixelSize: 13; opacity: 0.85 }
                     Text {
                         width: parent.width; elide: Text.ElideRight; font.pixelSize: 12
                         text: root.s.terminal ? "" : root.s.busy ? root.s.step + (root.s.progress > 0 ? "  " + Math.round(root.s.progress * 100) + " %" : "") : root.s.message
@@ -83,7 +96,7 @@ Item {
                     }
                 }
                 PmButton { visible: root.s.busy; accent: Pm5.orange; text: root.s.terminal ? qsTr("Terminal schließen") : qsTr("Abbrechen"); onClicked: root.s.cancel() }
-                PmButton { visible: !root.s.busy; accent: Pm5.blue; text: qsTr("Firmware …"); hint: qsTr("Neue Firmware für JTAGulator oder Husky"); onClicked: root.updateFirmware() }
+                PmButton { visible: !root.s.busy && !root.pico; accent: Pm5.blue; text: qsTr("Firmware …"); hint: qsTr("Neue Firmware für JTAGulator oder Husky"); onClicked: root.updateFirmware() }
                 PmButton { visible: !root.s.busy; accent: Pm5.dim; text: qsTr("Zur Startseite"); onClicked: root.closed() }
             }
             Rectangle {
@@ -128,6 +141,7 @@ Item {
                                 model: [["jtag", "JTAG"], ["uart", "UART"], ["swd", "SWD"], ["bypass", qsTr("JTAG ohne Kennung")]]
                                 PmButton {
                                     required property var modelData
+                                    visible: !root.pico || modelData[0] !== "bypass"
                                     text: modelData[1]; checked: root.kind === modelData[0]
                                     accent: checked ? Pm5.green : Pm5.dim
                                     onClicked: root.kind = modelData[0]
@@ -137,11 +151,13 @@ Item {
                         Note {
                             visible: root.kind !== "jtag"
                             text: root.kind === "bypass" ? qsTr("Findet auch Chips, die keine Kennung liefern, dauert aber viel länger. Wähle so wenige Kanäle wie möglich. Dauer für diese Kanäle: %1").arg(root.s.bypassTime(Number(first.text), Number(last.text)))
-                                : root.kind === "uart" ? qsTr("Lauscht bis zu 30 Sekunden auf allen Kanälen. Viele Boards melden sich nur beim Einschalten: nach dem Start der Suche einmal aus- und einschalten.")
-                                                       : qsTr("Zuerst nach JTAG suchen: Die SWD-Suche schaltet viele Chips um, sie antworten dann erst nach dem Aus- und Einschalten wieder auf JTAG. Bis Revision B findet der JTAGulator SWD oft nicht, weil er 1 kΩ in jeder Leitung hat.")
+                                : root.kind === "uart" ? qsTr("Lauscht bis zu 30 Sekunden auf den gewählten Kanälen. Viele Boards melden sich nur beim Einschalten: dann nach dem Start der Suche einmal aus- und einschalten. Ein Programm, das nur im RAM liegt, geht dabei verloren.")
+                                                       : qsTr("Zuerst nach JTAG suchen: Die SWD-Suche schaltet viele Chips um, sie antworten dann erst nach dem Aus- und Einschalten wieder auf JTAG.") + (root.pico ? "" : " " + qsTr("Bis Revision B findet der JTAGulator SWD oft nicht, weil er 1 kΩ in jeder Leitung hat."))
                         }
-                        Label { text: qsTr("Pegel des Boards in Volt") }
+                        Note { visible: root.pico; color: Pm5.orange; text: qsTr("Der Pico arbeitet nur mit 3,3 V und hat keine Schutzschaltung. Nie an Leitungen mit 5 V anschließen.") }
+                        Label { visible: !root.pico; text: qsTr("Pegel des Boards in Volt") }
                         Row {
+                            visible: !root.pico
                             spacing: 8
                             Field { id: volts; width: 60; text: "3.3"; validator: RegularExpressionValidator { regularExpression: /1[.,][4-9]|2([.,]\d)?|3([.,][0-3])?/ } }
                             Repeater {
@@ -149,11 +165,11 @@ Item {
                                 PmButton { required property string modelData; text: modelData; accent: Pm5.dim; onClicked: volts.text = modelData }
                             }
                         }
-                        Label { text: qsTr("Kanäle") }
+                        Label { text: root.pico ? qsTr("Kanäle, immer ab GP0") : qsTr("Kanäle") }
                         Row {
                             spacing: 8
-                            Field { id: first; width: 60; text: "0"; validator: IntValidator { bottom: 0; top: 23 } }
-                            Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("bis") }
+                            Field { id: first; visible: !root.pico; width: 60; text: "0"; validator: IntValidator { bottom: 0; top: 23 } }
+                            Label { anchors.verticalCenter: parent.verticalCenter; text: root.pico ? qsTr("GP0 bis GP") : qsTr("bis") }
                             Field { id: last; width: 60; text: "23"; validator: IntValidator { bottom: 0; top: 23 } }
                         }
                         RiskCheck {
@@ -165,7 +181,7 @@ Item {
                             width: parent.width
                             risky: true; text: qsTr("Suche starten")
                             enabled: understood.checked && root.port.length > 0 && volts.acceptableInput && first.acceptableInput && last.acceptableInput
-                                     && Number(last.text) - Number(first.text) + 1 >= root.needed
+                                     && Number(last.text) - (root.pico ? 0 : Number(first.text)) + 1 >= root.needed && (!root.pico || Number(last.text) < 16)
                             onClicked: root.begin()
                         }
                     }
@@ -184,9 +200,11 @@ Item {
                 visible: root.s.results.length === 0
                 accent: Pm5.violet
                 Heading { text: qsTr("Anschließen") }
-                WiringPicture { width: parent.width; plug: false; first: Number(first.text); last: Number(last.text) }
+                PicoPicture { visible: root.pico; width: Math.min(parent.width, 900); channels: Number(last.text) + 1 }
+                WiringPicture { visible: !root.pico; width: parent.width; plug: false; first: Number(first.text); last: Number(last.text) }
                 Note {
-                    text: qsTr("• Blau umrandet: die Kanäle, auf denen gesucht wird. An die unbekannten Punkte damit, vorher deren Spannung messen.\n• GND mit GND des Boards verbinden, VADJ frei lassen.\n• Kurze, einzelne Drähte mit Abstand zueinander, möglichst auf weit entfernten Kanälen.")
+                    text: root.pico ? qsTr("• Blau umrandet: die Kanäle, auf denen gesucht wird. Mit GP0 anfangen und keinen auslassen, dann geht es am schnellsten.\n• GND mit GND des Boards verbinden, 3V3 und VBUS frei lassen.\n• Kurze, einzelne Drähte nehmen.")
+                                    : qsTr("• Blau umrandet: die Kanäle, auf denen gesucht wird. An die unbekannten Punkte damit, vorher deren Spannung messen.\n• GND mit GND des Boards verbinden, VADJ frei lassen.\n• Kurze, einzelne Drähte mit Abstand zueinander, möglichst auf weit entfernten Kanälen.")
                 }
             }
 
@@ -247,7 +265,8 @@ Item {
                     accent: Pm5.orange
                     Heading { text: root.s.kind === "uart" ? qsTr("Kein UART gefunden") : root.s.kind === "swd" ? qsTr("Kein SWD gefunden") : qsTr("Kein JTAG gefunden") }
                     Note {
-                        text: qsTr("• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?\n• Hält ein Reset den Chip fest, oder ist der Anschluss abgeschaltet?\n• Auch die anderen Sucharten versuchen, nach SWD erst das Board stromlos machen.\n• Lange Drähte stören den Takt: kürzere nehmen und noch einmal versuchen.")
+                        text: root.s.kind === "uart" ? qsTr("• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?\n• Meldet sich das Board nur beim Start, während der Suche aus- und einschalten.\n• Kurze Meldungen verpasst der JTAGulator leicht: noch einmal suchen oder einen Kanal mit kleinerer Nummer nehmen.")
+                              : qsTr("• Ist das Board eingeschaltet, GND verbunden und der Pegel richtig?\n• Hält ein Reset den Chip fest, oder ist der Anschluss abgeschaltet?\n• Auch die anderen Sucharten versuchen, nach SWD erst das Board stromlos machen.\n• Lange Drähte stören den Takt: kürzere nehmen und noch einmal versuchen.")
                     }
                 }
 
@@ -313,34 +332,36 @@ Item {
                             visible: result.jtag && result.m.tdi >= 0
                             spacing: 12
                             PmButton {
-                                text: qsTr("Mit dem JTAGulator verbinden"); accent: Pm5.green
+                                text: root.pico ? qsTr("Mit dem Pico verbinden") : qsTr("Mit dem JTAGulator verbinden"); accent: Pm5.green
                                 enabled: !root.s.busy && !session.busy
-                                onClicked: root.port === "sim" ? session.openDemo() : session.openAdapter("jtagulator", root.s.address(result.index), 0)
+                                onClicked: root.port === "sim" ? session.openDemo() : session.openAdapter(root.s.adapter(), root.s.address(result.index), 0)
                             }
-                            Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("sofort und ohne Umstecken, aber nur etwa 20 Bilder/s") }
+                            Label { anchors.verticalCenter: parent.verticalCenter; text: root.pico ? qsTr("ohne Umstecken, etwa 800 Bilder/s, dauert 7 Sekunden") : qsTr("sofort und ohne Umstecken, aber nur etwa 20 Bilder/s") }
                         }
-                        Heading { text: result.uart ? qsTr("Oder mit einem eigenen Adapter") : result.swd ? qsTr("Umstecken") : qsTr("Oder umstecken auf einen schnelleren Adapter") }
+                        Heading { visible: !root.pico; text: result.uart ? qsTr("Oder mit einem eigenen Adapter") : result.swd ? qsTr("Umstecken") : qsTr("Oder umstecken auf einen schnelleren Adapter") }
                         Row {
-                            visible: result.jtag
+                            visible: result.jtag && !root.pico
                             spacing: 8
                             PmButton { text: "Olimex / J-Link"; checked: !root.husky; accent: checked ? Pm5.green : Pm5.dim; onClicked: root.husky = false }
                             PmButton { text: "ChipWhisperer Husky"; checked: root.husky; accent: checked ? Pm5.green : Pm5.dim; onClicked: root.husky = true }
                         }
-                        WiringPicture { width: parent.width; pins: result.m; swd: result.swd; uart: result.uart; husky: root.husky && result.jtag; level: volts.text }
+                        PicoPicture { visible: root.pico; width: Math.min(parent.width, 900); pins: result.m; swd: result.swd; uart: result.uart }
+                        WiringPicture { visible: !root.pico; width: parent.width; pins: result.m; swd: result.swd; uart: result.uart; husky: root.husky && result.jtag; level: volts.text }
                         Note {
                             visible: result.jtag && result.m.tdi < 0
                             color: Pm5.orange
                             text: qsTr("TDI wurde nicht gefunden. Zum Beobachten der Pins wird es gebraucht.")
                         }
-                        Note { visible: !result.uart; text: qsTr("Blick von oben auf die Stifte, Kerbe oben, Stift 1 rechts oben. Die Buchse am Flachbandkabel ist von vorn gesehen spiegelverkehrt. VADJ bleibt frei.") }
+                        Note { visible: !result.uart && !root.pico; text: qsTr("Blick von oben auf die Stifte, Kerbe oben, Stift 1 rechts oben. Die Buchse am Flachbandkabel ist von vorn gesehen spiegelverkehrt. VADJ bleibt frei.") }
                         Note {
+                            visible: !root.pico || !result.jtag
                             text: result.uart ? qsTr("TXD und RXD sind aus Sicht des Boards benannt: Sein TXD kommt an RX des Adapters. Der Adapter muss den Pegel des Boards haben.")
                                 : result.swd ? qsTr("ProperProbe selbst arbeitet nur mit JTAG, für SWD zum Beispiel OpenOCD nehmen. Oft sind es dieselben Leitungen: SWCLK ist TCK, SWDIO ist TMS.")
-                                : root.husky ? qsTr("Der Husky arbeitet mit 3,3 V und muss vorher in den MPSSE-Modus geschaltet werden.")
+                                : root.husky ? qsTr("Der Husky arbeitet mit 3,3 V. Er braucht die Datei bitstream.bit aus der ChipWhisperer-Software 7 in Dokumente oder Downloads.")
                                              : qsTr("Vorher prüfen, ob der Adapter den Pegel des Boards verträgt.")
                         }
                         PmButton {
-                            visible: result.jtag
+                            visible: result.jtag && !root.pico
                             text: qsTr("Umgesteckt, Adapter suchen"); accent: Pm5.green
                             enabled: !session.busy
                             onClicked: { session.refreshAdapters(); root.closed() }

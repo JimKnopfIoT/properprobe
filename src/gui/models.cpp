@@ -60,7 +60,7 @@ QVariant PinModel::data(const QModelIndex &i, int role) const
     }
     case WatchedRole: return p.watched;
     case InWavesRole: return inWaves && inWaves(i.row());
-    case FindingRole: return traffic::name(p.finding);
+    case FindingRole: return use ? use(i.row()) : traffic::name(p.finding);
     case FixedRole: return p.fixed();
     case DrivableRole: return drivable ? drivable(i.row()) : 0;
     }
@@ -143,7 +143,7 @@ bool PinFilter::matches(const QString &name, const QString &filter)
         QStringList pieces;
         for (const QString &s : w.split('*'))
             pieces << QRegularExpression::escape(s);
-        const QRegularExpression re(QRegularExpression::anchoredPattern(pieces.join(".*")),
+        const QRegularExpression re("\\A(?:" + pieces.join(".*") + ")\\z",
                                     QRegularExpression::CaseInsensitiveOption);
         if (re.match(name).hasMatch())
             return true;
@@ -267,7 +267,7 @@ QVariant WaveModel::data(const QModelIndex &i, int role) const
     case BitsRole: return 0;
     case MatchRole: return QString();
     case DrivableRole: return w.output && pins_->drivable ? pins_->drivable(w.pin) : 0;
-    case FindingRole: return traffic::name(p.finding);
+    case FindingRole: return pins_->data(pins_->index(w.pin), PinModel::FindingRole);
     case LabelRole: return p.label();
     case NumberRole: return pins_->data(pins_->index(w.pin), PinModel::NumberRole);
     case OutputRole: return w.output;

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.21)
-project(properprobe VERSION 0.2.0 LANGUAGES CXX)
+project(properprobe VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +19,7 @@ add_library(properprobe_core STATIC
   src/core/bsdl.cpp
   src/core/tap.cpp
   src/core/chain.cpp
-  src/core/match.cpp src/core/trace.cpp src/core/line.cpp src/core/survey.cpp src/core/armdebug.cpp
+  src/core/match.cpp src/core/trace.cpp src/core/line.cpp src/core/survey.cpp src/core/armdebug.cpp src/core/pinuse.cpp
   src/core/ramimage.cpp src/core/corecontrol.cpp
   src/core/pins.cpp
   src/core/pinnames.cpp
@@ -36,9 +36,9 @@ pkg_check_modules(FTDI REQUIRED IMPORTED_TARGET libftdi1)
 pkg_check_modules(JAYLINK REQUIRED IMPORTED_TARGET libjaylink)
 add_library(properprobe_adapters STATIC
   src/adapters/mpsse.cpp
-  src/adapters/ftdi_adapter.cpp
+  src/adapters/ftdi_adapter.cpp src/adapters/husky.cpp
   src/adapters/jlink_adapter.cpp
-  src/adapters/serialport.cpp src/adapters/jtagulator.cpp src/adapters/firmware.cpp
+  src/adapters/serialport.cpp src/adapters/jtagulator.cpp src/adapters/bluetag.cpp src/adapters/firmware.cpp
   src/adapters/adapters.cpp)
 target_include_directories(properprobe_adapters PUBLIC src/adapters)
 target_link_libraries(properprobe_adapters PUBLIC properprobe_core PRIVATE PkgConfig::FTDI PkgConfig::JAYLINK)
@@ -49,10 +49,10 @@ target_link_libraries(properprobe-cli PRIVATE properprobe_adapters)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Test LinguistTools)
 qt_standard_project_setup(REQUIRES 6.8)
 add_library(properprobe_gui STATIC
-  src/gui/worker.cpp
+  src/gui/worker.cpp src/gui/compat.h
   src/gui/traffic.cpp
   src/gui/queries.cpp
-  src/gui/danger.cpp src/gui/pinsearch.cpp src/gui/firmwareupdate.cpp
+  src/gui/danger.cpp src/gui/pinsearch.cpp src/gui/firmwareupdate.cpp src/gui/pinroles.cpp
   src/gui/buslog.cpp
   src/gui/models.cpp src/gui/models.h
   src/gui/session.cpp src/gui/session.h
@@ -66,7 +66,7 @@ qt_add_executable(properprobe src/gui/main.cpp)
 target_compile_definitions(properprobe PRIVATE APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(properprobe PRIVATE properprobe_gui Qt6::Qml Qt6::QuickControls2)
 set_source_files_properties(src/gui/qml/Pm5.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow DeviceDialog DangerWindow PinSearchPage FirmwarePage WiringPicture HazardStripe RiskCheck)
+set(qml_files Main Pm5 Card PmButton PmMenu Tile Orb Field ValueChip StartPage Header ChainPanel PinPanel WatchPanel WavePanel PackagePanel LineWindow JtagWindow QueryWindow BusWindow DeviceDialog DangerWindow PinSearchPage FirmwarePage WiringPicture PicoPicture HazardStripe RiskCheck)
 foreach(name IN LISTS qml_files)
   list(APPEND qml_paths src/gui/qml/${name}.qml)
   set_source_files_properties(src/gui/qml/${name}.qml PROPERTIES QT_RESOURCE_ALIAS ${name}.qml)
@@ -82,7 +82,7 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(core_tests tests/test_bsdl.cpp tests/test_chain.cpp tests/test_match.cpp tests/test_trace.cpp tests/test_line.cpp tests/test_survey.cpp tests/test_armdebug.cpp tests/test_corecontrol.cpp tests/test_mpsse.cpp tests/test_jlink.cpp tests/test_jtagulator.cpp tests/test_firmware.cpp tests/test_capture.cpp tests/test_pinnames.cpp tests/test_package.cpp)
+  add_executable(core_tests tests/test_bsdl.cpp tests/test_chain.cpp tests/test_match.cpp tests/test_trace.cpp tests/test_line.cpp tests/test_survey.cpp tests/test_armdebug.cpp tests/test_pinuse.cpp tests/test_corecontrol.cpp tests/test_mpsse.cpp tests/test_jlink.cpp tests/test_jtagulator.cpp tests/test_bluetag.cpp tests/test_firmware.cpp tests/test_husky.cpp tests/test_capture.cpp tests/test_pinnames.cpp tests/test_package.cpp)
   target_link_libraries(core_tests PRIVATE properprobe_adapters GTest::gtest_main)
   target_compile_definitions(core_tests PRIVATE TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
   gtest_discover_tests(core_tests)

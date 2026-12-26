@@ -67,7 +67,7 @@ Item {
                 Tile {
                     required property var modelData
                     readonly property bool real: modelData.path !== "sim"
-                    glyph: "◎"; title: "JTAGulator"; accent: real ? Pm5.green : Pm5.blue
+                    glyph: "◎"; title: modelData.kind === "bluetag" ? "Raspberry Pi Pico" : "JTAGulator"; accent: real ? Pm5.green : Pm5.blue
                     subtitle: real ? qsTr("Pins suchen, %1").arg(modelData.name) : qsTr("nicht angeschlossen, Simulation")
                     enabled: !session.busy
                     onClicked: page.searchPins(modelData.path)

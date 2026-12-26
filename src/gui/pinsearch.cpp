@@ -3,9 +3,8 @@
 
 #include "pinsearch.h"
 
+#include "compat.h"
 #include "match.h"
-
-#include <QStringDecoder>
 
 #include <algorithm>
 #include <utility>
@@ -36,14 +35,16 @@ PinSearch::~PinSearch()
 void PinSearch::refresh()
 {
     ports_.clear();
+    for (const auto &p : listSerialPorts(BlueTag::Vid, BlueTag::Pid)) // its serial number is a different one every time
+        ports_ << QVariantMap{{"path", QString::fromStdString(p.path)}, {"name", "blueTag · " + QString::fromStdString(p.path.substr(5))}, {"kind", "bluetag"}};
     for (const auto &p : listSerialPorts(Jtagulator::Vid, Jtagulator::Pid))
         ports_ << QVariantMap{{"path", QString::fromStdString(p.path)},
-                              {"name", QString::fromStdString(p.path.substr(5) + (p.serial.empty() ? "" : " · " + p.serial))}};
-    ports_ << QVariantMap{{"path", Simulated}, {"name", tr("Simulation")}};
+                              {"name", QString::fromStdString(p.path.substr(5) + (p.serial.empty() ? "" : " · " + p.serial))}, {"kind", "jtagulator"}};
+    ports_ << QVariantMap{{"path", Simulated}, {"name", tr("Simulation")}, {"kind", "jtagulator"}};
     emit changed();
 }
 
-void PinSearch::later(std::function<void()> f) { QMetaObject::invokeMethod(this, std::move(f), Qt::QueuedConnection); }
+void PinSearch::later(std::function<void()> f) { runIn(this, std::move(f)); }
 
 void PinSearch::show(const QString &step, double progress)
 {
@@ -56,6 +57,14 @@ void PinSearch::show(const QString &step, double progress)
 
 QString PinSearch::problem(const std::string &s)
 {
+    if (s.find("cannot find a UART") != std::string::npos)
+        return tr("Die originale Firmware blueTag 2.1.2 kann kein UART suchen. Dafür braucht der Pico die erweiterte Fassung.");
+    if (s.find("still searching") != std::string::npos)
+        return tr("Der Pico sucht noch weiter. Warten oder neu anstecken.");
+    if (s.find("plug it in again") != std::string::npos)
+        return tr("Der Pico arbeitet noch als Adapter. Vor einer neuen Suche einmal abziehen und wieder anstecken.");
+    if (s.find("the blueTag does not answer") != std::string::npos)
+        return tr("Der Pico antwortet nicht richtig. Neu anstecken und noch einmal versuchen.");
     if (s.find("not a JTAGulator") != std::string::npos)
         return tr("An diesem Anschluss antwortet kein JTAGulator.");
     if (s.find("as expected") != std::string::npos)
@@ -69,25 +78,32 @@ QString PinSearch::problem(const std::string &s)
 
 void PinSearch::run(const QString &path, double volts, std::function<void(Jtagulator &)> job)
 {
+    volts_ = volts;
+    run(path, tr("Verbinde mit dem JTAGulator"), [this, path, volts, job = std::move(job)] {
+        Jtagulator j(open_(path));
+        later([this, v = QString::fromStdString(j.version())] { firmware_ = v; });
+        if (!stop_) {
+            j.setVoltage(volts);
+            job(j);
+        }
+    });
+}
+
+void PinSearch::run(const QString &path, const QString &step, std::function<void()> job)
+{
     if (thread_.joinable())
         thread_.join();
     busy_ = true;
     stop_ = false;
     path_ = path;
-    volts_ = volts;
     progress_ = 0;
     message_.clear();
-    step_ = tr("Verbinde mit dem JTAGulator");
+    step_ = step;
     emit changed();
-    thread_ = std::thread([this, path, volts, job = std::move(job)] {
+    thread_ = std::thread([this, job = std::move(job)] {
         QString error;
         try {
-            Jtagulator j(open_(path));
-            later([this, v = QString::fromStdString(j.version())] { firmware_ = v; });
-            if (!stop_) {
-                j.setVoltage(volts);
-                job(j);
-            }
+            job();
         } catch (const std::exception &e) {
             error = problem(e.what());
         }
@@ -97,7 +113,7 @@ void PinSearch::run(const QString &path, double volts, std::function<void(Jtagul
             if (!std::exchange(terminal_, false) && results_.isEmpty()) {
                 done_ = error.isEmpty() && !stop_;
                 if (stop_ && error.isEmpty())
-                    message_ = tr("Suche abgebrochen");
+                    message_ = isBlueTag(path_) && kind_ != "uart" ? tr("Abgebrochen. Der Pico sucht allein zu Ende, neu anstecken beendet das.") : tr("Suche abgebrochen");
             } else {
                 done_ = !results_.isEmpty();
             }
@@ -114,10 +130,17 @@ void PinSearch::start(const QString &path, double volts, int first, int last, co
     kind_ = kind;
     results_.clear();
     firmware_.clear();
-    run(path, volts, [this, first, last, kind](Jtagulator &j) {
-        const Progress step = [this](const QString &text) {
-            return [this, text](double p) { show(text, p); return !stop_; };
-        };
+    const Progress step = [this](const QString &text) {
+        return [this, text](double p) { show(text, p); return !stop_; };
+    };
+    if (isBlueTag(path))
+        return run(path, tr("Verbinde mit dem Pico"), [this, path, first, last, kind, step] {
+            BlueTag b([this, path] { return open_(path); });
+            later([this, v = QString::fromStdString(b.version())] { firmware_ = v; });
+            const QVariantList found = kind == "uart" ? searchUart(b, first, last, step) : searchBlueTag(b, last + 1, kind == "swd", step);
+            later([this, found] { results_ = found; });
+        });
+    run(path, volts, [this, first, last, kind, step](Jtagulator &j) {
         const QVariantList found = kind == "swd"  ? searchSwd(j, first, last, step)
                                  : kind == "uart" ? searchUart(j, first, last, step)
                                                   : searchJtag(j, first, last, kind == "bypass", step);
@@ -126,10 +149,10 @@ void PinSearch::start(const QString &path, double volts, int first, int last, co
 }
 
 // Without escape sequences for colours and the cursor, which it does not show.
-static QString plainText(const std::string &bytes, QStringDecoder &decoder, int &escape)
+static QString plainText(const std::string &bytes, Utf8Decoder &decoder, int &escape)
 {
     QString out;
-    const QString text = decoder.decode(QByteArrayView(bytes.data(), qsizetype(bytes.size())));
+    const QString text = decoder.decode(bytes);
     for (const QChar c : text) {
         if (escape == 1)
             escape = c == u'[' ? 2 : 0;
@@ -150,13 +173,13 @@ void PinSearch::openTerminal(int result)
     const QVariantMap m = results_[result].toMap();
     const UartPins pins{m["txd"].toInt(), m["rxd"].toInt(), m["baud"].toInt()};
     toSend_.clear();
-    run(path_, volts_, [this, pins](Jtagulator &j) {
+    const auto talk = [this, pins](UartFinder &j) {
         j.openTerminal(pins);
         later([this] {
             terminal_ = true;
             emit changed();
         });
-        QStringDecoder decoder(QStringDecoder::Utf8);
+        Utf8Decoder decoder;
         int escape = 0;
         while (!stop_) {
             std::string out;
@@ -170,7 +193,13 @@ void PinSearch::openTerminal(int result)
                 later([this, text] { emit received(text); });
         }
         j.closeTerminal();
-    });
+    };
+    if (isBlueTag(path_))
+        return run(path_, tr("Verbinde mit dem Pico"), [this, path = path_, talk] {
+            BlueTag b([this, path] { return open_(path); });
+            talk(b);
+        });
+    run(path_, volts_, talk);
 }
 
 void PinSearch::send(const QString &text)
@@ -184,6 +213,8 @@ QString PinSearch::address(int result) const
     if (result < 0 || result >= results_.size() || path_ == Simulated)
         return {};
     const QVariantMap m = results_[result].toMap();
+    if (isBlueTag(path_))
+        return QString::fromStdString(blueTagAddress({m["tdi"].toInt(), m["tdo"].toInt(), m["tck"].toInt(), m["tms"].toInt()}));
     for (const auto &p : listSerialPorts(Jtagulator::Vid, Jtagulator::Pid))
         if (p.path == path_.toStdString())
             return QString::fromStdString(jtagulatorAddress(p.serial, volts_, {m["tdi"].toInt(), m["tdo"].toInt(), m["tck"].toInt(), m["tms"].toInt()}));
@@ -225,6 +256,37 @@ QVariantList PinSearch::searchJtag(Jtagulator &j, int first, int last, bool bypa
     return results;
 }
 
+QVariantList PinSearch::searchBlueTag(BlueTag &b, int channels, bool swd, const Progress &step)
+{
+    const auto search = [&](const QString &text) { return swd ? b.searchSwd(channels, step(text)) : b.searchJtag(channels, step(text)); };
+    const auto start = std::chrono::steady_clock::now();
+    const auto found = search(swd ? tr("Suche SWCLK und SWDIO") : tr("Suche alle vier Leitungen"));
+    if (found.empty() || stop_)
+        return {};
+    // It reads the ids once only, so a short search is repeated.
+    const BlueTag::Found f = found[0];
+    const bool quick = std::chrono::steady_clock::now() - start < std::chrono::seconds(3);
+    PinReport r{f.jtag, {}, 1};
+    for (uint32_t id : f.ids)
+        r.ids.push_back({id, 1});
+    for (; quick && r.reads < 3 && !stop_; ++r.reads) {
+        const auto again = search(tr("Messe die Verbindung nach"));
+        for (size_t i = 0; !again.empty() && i < std::min(r.ids.size(), again[0].ids.size()); ++i)
+            r.ids[i].votes += again[0].ids[i] == r.ids[i].id;
+    }
+    QVariantMap m{{"ids", idList(r)}, {"reads", r.reads}, {"reliable", r.reliable()}};
+    if (swd) {
+        m["swclk"] = f.swd.swclk;
+        m["swdio"] = f.swd.swdio;
+    } else {
+        m["tdi"] = f.jtag.tdi;
+        m["tdo"] = f.jtag.tdo;
+        m["tck"] = f.jtag.tck;
+        m["tms"] = f.jtag.tms;
+    }
+    return {m};
+}
+
 QVariantList PinSearch::searchSwd(Jtagulator &j, int first, int last, const Progress &step)
 {
     QVariantList results;
@@ -238,21 +300,21 @@ QVariantList PinSearch::searchSwd(Jtagulator &j, int first, int last, const Prog
     return results;
 }
 
-QVariantList PinSearch::searchUart(Jtagulator &j, int first, int last, const Progress &step)
+QVariantList PinSearch::searchUart(UartFinder &j, int first, int last, const Progress &step)
 {
     QVariantList results;
-    for (UartPins p : j.listenUart(first, last, 30, step(tr("Lausche. Board jetzt aus- und wieder einschalten")))) {
+    for (UartPins p : j.listenUart(first, last, 30, step(tr("Lausche. Meldet sich das Board nur beim Start, jetzt aus- und einschalten")))) {
         if (stop_)
             break;
         std::string sample;
-        if (p.baud <= Jtagulator::MaxBaud)
+        if (p.baud <= j.maxBaud())
             p.rxd = j.findRxd(p, first, last, &sample, step(tr("Suche RXD")));
         const auto readable = std::count_if(sample.begin(), sample.end(), [](char c) { return c == '\r' || c == '\n' || (c >= ' ' && c < 127); });
-        QStringDecoder decoder(QStringDecoder::Utf8);
+        Utf8Decoder decoder;
         int escape = 0;
         results << QVariantMap{{"txd", p.txd}, {"rxd", p.rxd}, {"baud", p.baud},
                                {"sample", plainText(sample, decoder, escape).trimmed().left(300)},
-                               {"terminal", p.baud <= Jtagulator::MaxBaud},
+                               {"terminal", p.baud <= j.maxBaud()},
                                {"reliable", sample.empty() || readable > 0.8 * double(sample.size())}};
     }
     return results;

@@ -44,6 +44,7 @@ public:
     std::vector<PinEntry> pins;
     const properprobe::Capture *capture = nullptr;
     std::function<bool(int)> inWaves;
+    std::function<QString(int)> use; // what the pin is known to be used for
     std::function<int(int)> drivable; // 0: no, 1: 0 and 1, 2: also Z
 };
 
@@ -71,6 +72,10 @@ signals:
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+    void beginFilterChange() {}
+    void endFilterChange() { invalidateFilter(); }
+#endif
     PinModel *model_;
     bool watchedOnly_, activeOnly_ = false;
     QString text_;

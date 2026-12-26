@@ -4,7 +4,9 @@
 #include "session.h"
 
 #include "adapters.h"
+#include "compat.h"
 #include "demoboard.h"
+#include "husky.h"
 #include "match.h"
 #include "package.h"
 #include "pinnames.h"
@@ -16,6 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <map>
@@ -41,7 +44,9 @@ QString readable(const std::string &s)
         {"IR length of device", QT_TRANSLATE_NOOP("Session", "Für mehrere Chips fehlt die BSDL-Datei")},
         {"no device with a usable", QT_TRANSLATE_NOOP("Session", "Noch keinem Chip ist eine BSDL-Datei zugeordnet")},
         {"adapter does not answer", QT_TRANSLATE_NOOP("Session", "Der Adapter antwortet nicht")},
-        {"the ChipWhisperer is not in MPSSE", QT_TRANSLATE_NOOP("Session", "Der ChipWhisperer ist nicht im MPSSE-Modus, zuerst mit seiner eigenen Software einschalten")},
+        {"no FPGA file for the Husky", QT_TRANSLATE_NOOP("Session", "Für den Husky fehlt die Datei bitstream.bit aus der ChipWhisperer-Software 7, Ordner hardware/firmware/cwhusky. Bitte nach Dokumente oder Downloads kopieren.")},
+        {"the Husky did not come back", QT_TRANSLATE_NOOP("Session", "Der Husky hat sich im JTAG-Modus nicht zurückgemeldet, bitte neu anstecken")},
+        {"the FPGA of the Husky", QT_TRANSLATE_NOOP("Session", "Das FPGA im Husky startet nicht richtig, bitte neu anstecken")},
         {"target has no supply", QT_TRANSLATE_NOOP("Session", "Das Board hat keine Spannung (VTref am J-Link)")},
         {"no such J-Link", QT_TRANSLATE_NOOP("Session", "Dieser J-Link ist nicht angeschlossen")},
         {"chain changed", QT_TRANSLATE_NOOP("Session", "Die Kette hat sich geändert")},
@@ -59,18 +64,20 @@ struct BsdlFiles {
     QStringList names;
 };
 
-// All files in the folder whose IDCODE fits, sorted by name.
-BsdlFiles findBsdl(const QString &folder, uint32_t idcode)
+// All files in the folders whose IDCODE fits, sorted by name.
+BsdlFiles findBsdl(const QStringList &folders, uint32_t idcode)
 {
     std::map<QString, std::shared_ptr<const Bsdl>> found;
-    QDirIterator it(folder, {"*.bsd", "*.bsdl", "*.bsm"}, QDir::Files, QDirIterator::Subdirectories);
-    for (int n = 0; it.hasNext() && n < 5000; ++n) {
-        const QString f = it.next();
-        try {
-            auto b = std::make_shared<Bsdl>(loadBsdl(QFile::encodeName(f).toStdString()));
-            if (b->matchesIdcode(idcode))
-                found[f] = b;
-        } catch (const BsdlError &) { // other files in the folder do not matter
+    for (const QString &folder : folders) {
+        QDirIterator it(folder, {"*.bsd", "*.bsdl", "*.bsm"}, QDir::Files, QDirIterator::Subdirectories);
+        for (int n = 0; it.hasNext() && n < 5000; ++n) {
+            const QString f = it.next();
+            try {
+                auto b = std::make_shared<Bsdl>(loadBsdl(QFile::encodeName(f).toStdString()));
+                if (b->matchesIdcode(idcode))
+                    found[f] = b;
+            } catch (const BsdlError &) { // other files in the folder do not matter
+            }
         }
     }
     BsdlFiles out;
@@ -94,9 +101,19 @@ Session::Session(QObject *parent)
         const PinEntry &p = this->pin(pin);
         return devices_[size_t(p.device)].bsdl->cells[size_t(p.map.outputCell)].controlCell ? 2 : 1;
     };
+    model_.use = [this](int pin) {
+        const PinUseText u = pinUse(pin);
+        return u.source >= PinUseText::Seen ? u.text : QString();
+    };
+    connect(&roles_, &PinRoles::changed, this, [this] {
+        model_.touchAll();
+        waves_.touchAll();
+    });
     connect(&waves_, &WaveModel::triggersChanged, this, &Session::triggerChanged);
     timer_.setInterval(33);
     connect(&timer_, &QTimer::timeout, this, &Session::tick);
+    reconnectTimer_.setInterval(1000);
+    connect(&reconnectTimer_, &QTimer::timeout, this, &Session::reconnect);
     worker_.setSurveying(surveying());
     setStatus(tr("Bereit"));
 }
@@ -165,9 +182,19 @@ void Session::connectChain(const QString &id, const QString &serial, double freq
     serial_ = serial;
     frequency_ = frequency;
     adapterName_ = name;
-    setStatus(tr("Suche Kette …"));
+    opener_ = open;
+    setStatus(id == "husky" ? tr("Bereite den Husky vor, das dauert einige Sekunden …") : tr("Suche Kette …"));
     emit stateChanged();
-    const QString folder = bsdlFolder();
+    QStringList folders = searchFolders_;
+    if (!bsdlFolder().isEmpty())
+        folders << bsdlFolder();
+    std::vector<std::string> husky;
+    for (const QString &f : folders + QStringList{QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
+                                                  QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+                                                  QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)})
+        if (!f.isEmpty())
+            husky.push_back(QFile::encodeName(f).toStdString());
+    setHuskyFolders(std::move(husky));
     worker_.post([=, this] {
         std::vector<DeviceInfo> found;
         QString error, note;
@@ -180,7 +207,7 @@ void Session::connectChain(const QString &id, const QString &serial, double freq
                 DeviceInfo i;
                 i.idcode = d.idcode;
                 found.push_back(std::move(i));
-                const BsdlFiles f = d.idcode && !folder.isEmpty() ? findBsdl(folder, *d.idcode) : BsdlFiles{};
+                const BsdlFiles f = d.idcode ? findBsdl(folders, *d.idcode) : BsdlFiles{};
                 lists.push_back(f.bsdl);
                 names.push_back(f.names);
             }
@@ -202,7 +229,7 @@ void Session::connectChain(const QString &id, const QString &serial, double freq
             error = readable(e.what());
             worker_.close();
         }
-        QMetaObject::invokeMethod(this, [=, this] {
+        runIn(this, [=, this] {
             busy_ = false;
             if (!error.isEmpty()) {
                 adapterId_.clear();
@@ -311,6 +338,41 @@ QString Session::pinFunction(int i) const
     return QString::fromStdString(properprobe::pinFunction(devices_[size_t(pin(i).device)].bsdl->entity, pin(i).map.port));
 }
 
+Session::PinUseText Session::pinUse(int i) const
+{
+    if (i < 0 || i >= int(model_.pins.size()))
+        return {};
+    const PinEntry &p = pin(i);
+    const QString seen = traffic::name(p.finding);
+    if (const PinUse *u = roles_.at(p.device, p.map.port, waves_.valueTime)) {
+        const bool used = u->kind != PinUse::NoClock && u->kind != PinUse::Reset && u->kind != PinUse::Off && u->kind != PinUse::Idle;
+        return {PinRoles::text(*u) + (seen.isEmpty() ? "" : "  ·  " + seen), PinUseText::Read, used || !seen.isEmpty()};
+    }
+    if (!seen.isEmpty())
+        return {seen, PinUseText::Seen};
+    const QString possible = pinFunction(i);
+    return {possible, possible.isEmpty() ? PinUseText::Unknown : PinUseText::Possible};
+}
+
+QString Session::pinUseDetail(int i) const
+{
+    const PinEntry &p = pin(i);
+    const PinUse *now = roles_.at(p.device, p.map.port, waves_.valueTime);
+    if (!now)
+        return {};
+    const auto steps = roles_.history(p.device, p.map.port);
+    if (steps.size() < 2)
+        return PinRoles::detail(*now);
+    QStringList l;
+    const size_t from = steps.size() > 5 ? steps.size() - 4 : 1;
+    l << PinRoles::text(steps[0].second);
+    if (from > 1)
+        l << "…";
+    for (size_t k = from; k < steps.size(); ++k)
+        l << tr("ab %1 s %2").arg(steps[k].first, 0, 'f', 2).arg(PinRoles::text(steps[k].second));
+    return l.join(" → ");
+}
+
 Survey::Pin Session::cellOf(const PinEntry &p) { return {size_t(p.device), visibleCell(p.map)}; }
 
 QStringList Session::pinLabels() const
@@ -350,11 +412,14 @@ int Session::findPin(const QString &label) const
 
 void Session::closeAdapter()
 {
+    reconnectTimer_.stop();
+    ++connection_;
     busLog_.cancel();
     watchLine(-1);
     worker_.setRunning(false);
     worker_.post([this] { worker_.close(); });
     danger_.disconnected();
+    roles_.stop();
     worker_.restartTime();
     timer_.stop();
     running_ = false;
@@ -387,7 +452,7 @@ void Session::setDevices(std::vector<DeviceInfo> d)
         for (const Device &dev : c->devices())
             lengths.push_back(dev.irLength);
         worker_.forgetLast();
-        QMetaObject::invokeMethod(this, [=, this] {
+        runIn(this, [=, this] {
             if (lengths.size() != devices_.size())
                 return;
             for (size_t i = 0; i < lengths.size(); ++i)
@@ -395,6 +460,7 @@ void Session::setDevices(std::vector<DeviceInfo> d)
             emit devicesChanged();
             emit queries_.changed(); // the chip may be usable now
             emit danger_.changed();
+            emit roles_.changed();
         });
     });
     rebuildPins();
@@ -411,6 +477,7 @@ void Session::setSurveying(bool on)
 void Session::rebuildPins()
 {
     queries_.reset();
+    roles_.cleared(); // the time starts again
     busLog_.reset();
     // Keep names, watch list and waves of pins that still exist.
     std::map<QString, PinEntry> old;
@@ -492,6 +559,10 @@ void Session::stop()
     tick();
     stopping_ = false;
     running_ = false;
+    if (reconnectTimer_.isActive()) { // tick() may have started it
+        reconnectTimer_.stop();
+        ++connection_;
+    }
     if (triggerState_ != "done")
         setTriggerState("off", triggerTime_);
     rate_ = 0;
@@ -571,6 +642,7 @@ void Session::armTrigger()
 void Session::clear()
 {
     capture_.clear();
+    roles_.cleared();
     levels_.assign(levels_.size(), Level::Gap);
     if (triggerState_ == "armed")
         trigger_.gap();
@@ -673,7 +745,10 @@ void Session::tick()
     }
     if (!u.message.empty())
         setStatus(readable(u.message));
-    if (u.failed) {
+    if (u.failed && reconnecting_ && !stopping_) {
+        rate_ = 0;
+        lost();
+    } else if (u.failed) {
         running_ = false;
         rate_ = 0;
         setTriggerState("off", triggerTime_);
@@ -697,12 +772,84 @@ void Session::tick()
     emit ticked();
 }
 
+// The adapter disappeared: the recording stays and goes on with the same clock
+// as soon as the same chips answer again.
+void Session::lost()
+{
+    danger_.disconnected();
+    roles_.stop();
+    if (triggerState_ != "done")
+        setTriggerState("off", triggerTime_);
+    for (DeviceInfo &d : devices_) // nothing drives the pins any more
+        if (d.mode == Mode::Extest) {
+            d.mode = Mode::Sample;
+            d.drive.clear();
+        }
+    model_.touchAll();
+    waves_.touchDrivable();
+    state_ = "unplugged";
+    emit devicesChanged();
+    emit stateChanged();
+    setStatus(tr("Adapter getrennt, warte auf ihn"));
+    reconnectTimer_.start();
+}
+
+void Session::reconnect()
+{
+    if (reconnectBusy_)
+        return;
+    reconnectBusy_ = true;
+    std::vector<std::shared_ptr<const Bsdl>> files;
+    std::vector<std::optional<uint32_t>> ids;
+    std::vector<bool> bypassed;
+    for (const DeviceInfo &d : devices_) {
+        files.push_back(d.bsdl);
+        ids.push_back(d.idcode);
+        bypassed.push_back(d.mode == Mode::Bypass && d.bsdl);
+    }
+    worker_.post([=, this, open = opener_, connection = connection_] {
+        QString error;
+        try {
+            worker_.close(); // the old handle must go first
+            worker_.open(open(worker_));
+            Chain &chain = *worker_.chain();
+            chain.detect();
+            bool same = chain.devices().size() == ids.size();
+            for (size_t i = 0; same && i < ids.size(); ++i)
+                same = chain.devices()[i].idcode == ids[i];
+            if (!same)
+                throw ChainError("chain changed");
+            for (size_t i = 0; i < files.size(); ++i) {
+                chain.assign(i, files[i]);
+                if (bypassed[i])
+                    chain.setMode(i, Mode::Bypass);
+            }
+        } catch (const std::exception &e) {
+            error = readable(e.what());
+            worker_.close();
+        }
+        runIn(this, [=, this] {
+            reconnectBusy_ = false;
+            if (connection != connection_ || !running_ || state_ != "unplugged")
+                return; // stopped or disconnected meanwhile
+            if (!error.isEmpty())
+                return setStatus(tr("Adapter getrennt, warte auf ihn") + "  ·  " + error);
+            reconnectTimer_.stop();
+            worker_.setRunning(true);
+            updateState(true);
+            setStatus(tr("Aufzeichnung läuft"));
+        });
+    });
+}
+
 void Session::setValueTime(double t)
 {
     if (t == waves_.valueTime)
         return;
     waves_.valueTime = t;
     waves_.touchAll();
+    if (roles_.changes())
+        model_.touchAll();
     emit valueTimeChanged();
 }
 
@@ -772,7 +919,7 @@ void Session::checkBsdl(int device, std::vector<DeviceInfo> d)
         } catch (const std::exception &e) {
             error = readable(e.what());
         }
-        QMetaObject::invokeMethod(this, [=, this] {
+        runIn(this, [=, this] {
             busy_ = false;
             emit stateChanged();
             if (state_ == "idle")
@@ -1228,7 +1375,7 @@ void Session::setInstruction(int device, const QString &name)
         } catch (const std::exception &e) {
             error = readable(e.what());
         }
-        QMetaObject::invokeMethod(this, [=, this] {
+        runIn(this, [=, this] {
             busy_ = false;
             emit stateChanged();
             if (state_ == "idle" || size_t(device) >= devices_.size())
@@ -1257,7 +1404,7 @@ void Session::setInstruction(int device, const QString &name)
             waves_.touchAll();
             waves_.touchDrivable();
             emit devicesChanged();
-            setStatus(mode == Mode::Extest ? tr("Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, Reset (F8) oder Trennen").arg(device)
+            setStatus(mode == Mode::Extest ? tr("Chip %1: ProperProbe treibt jetzt seine Pins (EXTEST). Zurück mit Beobachten, JTAG-Reset oder Trennen").arg(device)
                       : mode == Mode::Bypass ? tr("Chip %1 wird ausgelassen (BYPASS)").arg(device)
                                              : tr("Chip %1 wird wieder beobachtet (SAMPLE)").arg(device));
         });
@@ -1308,7 +1455,7 @@ void Session::sendDrive(int device)
         }
         if (now.empty())
             return;
-        QMetaObject::invokeMethod(this, [=, this] {
+        runIn(this, [=, this] {
             if (running_ || now.size() != devices_.size())
                 return;
             for (PinEntry &p : model_.pins) {

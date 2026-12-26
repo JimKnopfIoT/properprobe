@@ -9,15 +9,15 @@
 
 namespace properprobe {
 
-// Puts new firmware on the adapters themselves, a JTAGulator or a ChipWhisperer
-// Husky. Both keep a boot loader that cannot be overwritten, so a failed
+// Puts new firmware on the adapters themselves, a JTAGulator, a ChipWhisperer
+// Husky or a Raspberry Pi Pico (blueTag). All keep a boot loader that cannot be overwritten, so a failed
 // attempt can always be repeated.
-enum class FirmwareDevice { Jtagulator, Husky };
+enum class FirmwareDevice { Jtagulator, Husky, Pico };
 
 struct FirmwareFile {
     FirmwareDevice device;
-    std::string version; // of the Husky only the day it was built
-    std::string bytes;
+    std::string version; // of the Husky only the day it was built, may be empty for the Pico
+    std::string bytes;   // for the Pico as it will be in the flash
 };
 
 class FirmwareError : public std::runtime_error {
@@ -28,7 +28,7 @@ public:
         TrialFailed,             // nothing was changed, the file does not run
         Transfer, Verify,        // repeat it
         NotBack,                 // written and verified, but the device has not come back
-        NoDriver, NoDevice,      // nothing was changed
+        NoDriver, NoDevice, SeveralDevices, NeedsButton, // nothing was changed
     };
     FirmwareError(Kind k, const std::string &what) : std::runtime_error(what), kind(k) {}
     const Kind kind;
@@ -55,5 +55,21 @@ constexpr uint16_t SambaVid = 0x03eb, SambaPid = 0x6124;
 void writeSamba(SerialLine &line, const FirmwareFile &f, const FirmwareProgress &progress = {});
 // All of it. With an empty serial, the Husky is already in its boot loader at `port`.
 void updateHusky(const std::string &serial, const std::string &port, const FirmwareFile &f, const FirmwareProgress &progress = {});
+
+// The flash of a Pico through its boot loader, in whole pages and sectors.
+class PicoFlash {
+public:
+    static constexpr uint32_t Start = 0x10000000, Page = 256, Sector = 4096;
+    virtual ~PicoFlash() = default;
+    virtual void erase(uint32_t at, uint32_t size) = 0;
+    virtual void write(uint32_t at, const std::string &data) = 0;
+    virtual std::string read(uint32_t at, uint32_t size) = 0;
+    virtual void restart() = 0;
+};
+void writePico(PicoFlash &flash, const FirmwareFile &f, const FirmwareProgress &progress = {});
+int picosInBootLoader();
+// All of it. With an empty port, the Pico was plugged in with BOOTSEL held.
+// From the port of a running blueTag this only works if that knows 1200 baud.
+void updatePico(const std::string &port, const FirmwareFile &f, const FirmwareProgress &progress = {});
 
 } // namespace properprobe

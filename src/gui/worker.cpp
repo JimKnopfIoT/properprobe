@@ -151,6 +151,7 @@ void Worker::close()
         }
     }
     farewell_ = nullptr;
+    between_ = nullptr;
     chain_.reset(); // refers to the transport
     transport_.reset();
     demoClock_ = nullptr;
@@ -211,6 +212,8 @@ void Worker::step()
             const bool quick = s.status == SampleStatus::Ok && !chain_->driving();
             if (lineCell_ >= 0 && quick)
                 watch();
+            if (between_ && lineCell_ < 0 && quick)
+                between_(*chain_, t, inGap_);
             if (lineCell_ < 0 && surveying_ && quick) {
                 survey_.feed(s.boundary);
                 if (survey_.step(*chain_)) {

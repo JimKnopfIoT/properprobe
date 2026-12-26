@@ -8,15 +8,15 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
 ![Waveforms of a board starting up](media/waveforms.jpg)
 
 > **Early version.** Tested on real hardware with a J-Link, an Olimex
-> ARM-USB-TINY-H, a ChipWhisperer Husky, a JTAGulator and an STM32F1. Other FTDI
-> based adapters are untested.
+> ARM-USB-TINY-H, a ChipWhisperer Husky, a JTAGulator, a Raspberry Pi Pico with
+> blueTag and an STM32F1. Other FTDI based adapters are untested.
 
 ## Features
 
 - Detects the JTAG chain and finds matching BSDL files by IDCODE and by the
   length of the boundary register, measured on the chip
-- Finds the JTAG, SWD or UART pins of an unknown board with a JTAGulator,
-  works with them or tells how to connect a faster adapter to them (see below)
+- Finds the JTAG, SWD or UART pins of an unknown board with a JTAGulator
+  or a Raspberry Pi Pico, works with them or tells how to connect a faster adapter to them (see below)
 - Samples a single line much faster with a J-Link or an FT2232H adapter and shows
   its clock rate, pulse lengths or UART data (UART only tested with simulated signals)
 - Recognises by itself what moving pins carry and writes it behind them: clock
@@ -38,6 +38,10 @@ as power-up sequences, resets and status lines, not for decoding fast buses.
 - View of the chip from above with the levels of all pins, also all chips of
   the chain side by side, with the instruction each one has loaded
 - Choice of the package, if the BSDL file describes several
+- Shows behind the pin names what a pin can do or what its signal looks like.
+  For an STM32F1, *Pin functions* reads what its program really uses the pins
+  for (USART, SPI, I²C, CAN, USB, timer, ADC, input, output, switched off) and
+  how that changes while the board starts. Not with active read protection
 - Watch list with change counters that can be set back to zero, pin search
   with wildcards, own pin names
 - Pins without a boundary scan cell (supply, analog, JTAG) are listed in grey,
@@ -186,7 +190,29 @@ recording, and loading a program into the RAM of the chip.
   </tr>
 </table>
 
-## New firmware for a JTAGulator or Husky
+## Raspberry Pi Pico with blueTag
+
+A Raspberry Pi Pico (RP2040) with the free firmware
+[blueTag](https://github.com/Aodrulez/blueTag) 2.1 finds JTAG and SWD pins as
+well, and is a much faster adapter than the JTAGulator afterwards. Hold *BOOTSEL*
+while plugging it in and copy the `.uf2` file onto the drive that appears.
+
+- 16 channels, GP0 to GP15. The search always begins with GP0, so use the first
+  ones. The page shows where they are on the board. Four channels take less than
+  a second, all 16 several minutes.
+- **3.3 V only, and no protection.** Never connect it to 5 V signals.
+- Finding a UART and the terminal need extended firmware, blueTag 2.1.2 cannot do
+  it. Its source is in the branch
+  [uart-scan](https://github.com/JimKnopfIoT/blueTag/tree/uart-scan) of a fork.
+- *Connect with the Pico* takes about 7 seconds, as the firmware leaves the USB
+  for a moment. With blueTag 2.1.2 it then stays an
+  adapter: unplug it once before the next search.
+- A search for JTAG or SWD cannot be stopped, only by unplugging.
+
+Tested on a Pico H with an STM32F103RB: finding JTAG and watching the pins with
+blueTag 2.1.2 and the extended firmware, finding a UART with the latter.
+
+## New firmware for a JTAGulator, Husky or Pico
 
 *Firmware …* on the start page updates the adapter itself. ProperProbe
 recognises from the file which device it is for and refuses damaged files and
@@ -200,8 +226,12 @@ those for other ChipWhisperers.
   `hardware/firmware/cwhusky`. It erases its old firmware first, so there is no
   test in RAM. If something fails, it stays in its boot loader and the update
   can be repeated. This needs the kernel driver `cdc_acm`.
+- **Raspberry Pi Pico**: `blueTag-….uf2` from
+  [its repository](https://github.com/Aodrulez/blueTag). For blueTag 2.1.2 and
+  a Pico without firmware hold *BOOTSEL* while plugging it in. If something fails,
+  it starts its boot loader by itself and the update can be repeated.
 
-The old firmware cannot be read out before. The boot loaders of both devices are
+The old firmware cannot be read out before. The boot loaders of these devices are
 fixed in their chips and are not touched.
 
 Tested on a JTAGulator of revision B, which takes about half a minute, and on a
@@ -291,7 +321,7 @@ numbers and can be changed by hand. Rectangular packages are drawn as squares.
 
 ## Adapters
 
-SEGGER J-Link, JTAGulator, and FTDI based adapters in MPSSE mode: Olimex
+SEGGER J-Link, JTAGulator, Raspberry Pi Pico with blueTag, and FTDI based adapters in MPSSE mode: Olimex
 ARM-USB-TINY(-H) and ARM-USB-OCD(-H), TUMPA, ChipWhisperer Husky, and FT2232D/H
 boards.
 
@@ -302,16 +332,19 @@ How often they read all pins, measured with an STM32F1:
 | SEGGER J-Link | about 3300 to 3700 | 6 to 15 MHz | up to about 10 kHz |
 | Olimex ARM-USB-TINY-H | about 3300 to 3500 | 6 to 15 MHz | up to about 100 kHz |
 | ChipWhisperer Husky | about 700 | fixed, about 500 kHz | too slow |
+| Raspberry Pi Pico with blueTag | about 830 | set by its firmware | too slow |
 | JTAGulator | about 21 | set by its firmware | too slow |
 
 At 1 MHz, the setting on the start page, the J-Link reaches about 1900. Not all
 adapters were measured on the same board, so small differences mean nothing. Longer chains are slower.
 
-A ChipWhisperer Husky has to be switched to MPSSE mode after each connection,
-with its own Python software: `scope.enable_MPSSE(husky_userio="jtag")`. The
-upper header then is laid out like a 20-pin JTAG connector (TDI = D7, TMS = D6,
-TCK = D5, TDO = D3), but its pin 1 supplies 3.3 V and must not be connected to a
-powered board. The clock is fixed at about 500 kHz, too slow for recording I²C.
+A ChipWhisperer Husky is switched to JTAG when connecting, which takes a few
+seconds. This needs the file `bitstream.bit` from the ChipWhisperer software 7,
+folder `hardware/firmware/cwhusky`, in the documents or download folder; it is
+not included here. The upper header then is laid out like a 20-pin JTAG connector
+(TDI = D7, TMS = D6, TCK = D5, TDO = D3), but its pin 1 supplies 3.3 V and must
+not be connected to a powered board. The clock is fixed at about 500 kHz, too
+slow for recording I²C.
 Its firmware 1.8.0, which comes with ChipWhisperer 7.0.0, switches to this mode
 but does not process any command in it, so JTAG does not work with it. Tested
 with a build of 1.8.0 in which the main loop calls `MPSSE_main_sendrecv_byte()`
@@ -370,8 +403,8 @@ There is also a command line tool:
 
     build/properprobe-cli list
     build/properprobe-cli detect
-    build/properprobe-cli pins --volts 3.3   # with a JTAGulator
-    build/properprobe-cli firmware FILE [--trial | --write]   # for a JTAGulator or Husky itself
+    build/properprobe-cli pins --volts 3.3   # with a JTAGulator or blueTag
+    build/properprobe-cli firmware FILE [--trial | --write]   # for a JTAGulator, Husky or Pico itself
     build/properprobe-cli sample --bsdl 0=chip.bsd --count 100
 
 ## License

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
-#include "jtagulator.h"
+#include "bluetag.h"
 
 #include <QObject>
 #include <QVariant>
@@ -12,11 +12,12 @@
 #include <mutex>
 #include <thread>
 
-// Looks for the JTAG, SWD or UART pins of an unknown board with a JTAGulator, in a thread
+// Looks for the JTAG, SWD or UART pins of an unknown board with a JTAGulator or a
+// Raspberry Pi Pico with blueTag, in a thread
 // of its own. The board does not need to be connected to another adapter.
 class PinSearch : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QVariantList ports READ ports NOTIFY changed) // maps with path and name
+    Q_PROPERTY(QVariantList ports READ ports NOTIFY changed) // maps with path, name and kind: jtagulator, bluetag
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool done READ done NOTIFY changed) // a search has ended, whether it found something or not
     Q_PROPERTY(double progress READ progress NOTIFY changed)
@@ -50,7 +51,9 @@ public:
     // Talks to the board over the pins of a UART result until cancel().
     Q_INVOKABLE void openTerminal(int result);
     Q_INVOKABLE void send(const QString &text);
+    Q_INVOKABLE bool isBlueTag(const QString &path) const { return path.contains("ttyACM"); }
     // For Session::openAdapter(), to go on with the pins of a JTAG result.
+    Q_INVOKABLE QString adapter() const { return isBlueTag(path_) ? "bluetag" : "jtagulator"; }
     Q_INVOKABLE QString address(int result) const;
 
 signals:
@@ -61,8 +64,10 @@ private:
     using Progress = std::function<std::function<bool(double)>(const QString &)>;
     QVariantList searchJtag(properprobe::Jtagulator &j, int first, int last, bool bypass, const Progress &step);
     QVariantList searchSwd(properprobe::Jtagulator &j, int first, int last, const Progress &step);
-    QVariantList searchUart(properprobe::Jtagulator &j, int first, int last, const Progress &step);
+    QVariantList searchUart(properprobe::UartFinder &j, int first, int last, const Progress &step);
+    QVariantList searchBlueTag(properprobe::BlueTag &b, int channels, bool swd, const Progress &step);
     void run(const QString &path, double volts, std::function<void(properprobe::Jtagulator &)> job);
+    void run(const QString &path, const QString &step, std::function<void()> job);
     void later(std::function<void()> f); // in the thread of this object
     void show(const QString &step, double progress);
     static QString problem(const std::string &s);

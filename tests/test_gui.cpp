@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 JimKnopfIoT
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "sim_bluetag.h"
 #include "fake_stm32.h"
 #include "items.h"
 #include "packageview.h"
@@ -511,6 +512,64 @@ private slots:
         QVERIFY(!s.devices()[0].toMap()["warning"].toString().isEmpty());
     }
 
+    // Pulling the adapter keeps the recording; it goes on with the same chips.
+    void waitsForTheAdapter()
+    {
+        struct Unplugged : properprobe::SimChain {
+            explicit Unplugged(std::atomic<bool> &p) : plugged(p) {}
+            void clock(const properprobe::Bits &tms, const properprobe::Bits &tdi, properprobe::Bits *tdo) override
+            {
+                if (!plugged)
+                    throw properprobe::TransportError("adapter does not answer");
+                SimChain::clock(tms, tdi, tdo);
+            }
+            std::atomic<bool> &plugged;
+        };
+        const auto alpha = std::make_shared<properprobe::Bsdl>(properprobe::loadBsdl(TEST_DATA "/alpha.bsd"));
+        std::atomic<bool> plugged = true;
+        std::atomic<int> opened = 0;
+        QTemporaryDir dir;
+        QVERIFY(QFile::copy(TEST_DATA "/alpha.bsd", dir.filePath("alpha.bsd")));
+        Session s;
+        s.setReconnecting(true);
+        s.reconnectTimer_.setInterval(20);
+        s.setSearchFolders({dir.filePath("missing"), dir.path()});
+        s.connectChain("sim", {}, 1e6, "Sim", [&](Worker &) -> std::unique_ptr<properprobe::Transport> {
+            if (!plugged)
+                throw properprobe::TransportError("no such J-Link");
+            ++opened;
+            auto sim = std::make_unique<Unplugged>(plugged);
+            auto &d = sim->add(alpha);
+            if (opened == 2)
+                d.idcode = 0x16410041; // another board
+            return sim;
+        });
+        QTRY_COMPARE(s.state(), "ready");
+        QCOMPARE(s.devices()[0].toMap()["name"].toString(), "ALPHA"); // from the second folder
+        s.start();
+        QTRY_VERIFY(s.endTime() > 0.05);
+        s.setInstruction(0, "EXTEST");
+        QTRY_COMPARE(s.devices()[0].toMap()["instruction"].toString(), "EXTEST");
+        plugged = false;
+        QTRY_COMPARE(s.state(), "unplugged");
+        QVERIFY(s.running());
+        QCOMPARE(s.devices()[0].toMap()["instruction"].toString(), "SAMPLE"); // never drives by itself again
+        const double end = s.endTime();
+        plugged = true;
+        QTRY_VERIFY(opened >= 2);
+        QTRY_COMPARE(s.state(), "running");
+        QVERIFY(opened >= 3); // the other board was refused
+        QTRY_VERIFY(s.endTime() > end);
+        QVERIFY(s.beginTime() < end);
+        plugged = false;
+        QTRY_COMPARE(s.state(), "unplugged");
+        s.stop();
+        plugged = true;
+        QTest::qWait(100);
+        QCOMPARE(s.state(), "ready");
+        QVERIFY(!s.running());
+    }
+
     // An ARM debug port and the chip that belongs to it, as in an STM32.
     void refusesWrongBsdl()
     {
@@ -896,6 +955,64 @@ private slots:
         QVERIFY(!d.active());
     }
 
+    // The pins change their use while the program starts.
+    void pinRoles()
+    {
+        FakeStm32 *chip = nullptr;
+        std::vector<Device> devices(2);
+        devices[0].idcode = 0x3ba00477, devices[0].irLength = 4;
+        devices[1].idcode = 0x16410041, devices[1].irLength = 5;
+        Worker worker;
+        PinRoles r(worker, [&] { return devices; });
+        auto t = std::make_unique<FakeStm32>();
+        chip = t.get();
+        chip->memory = {{0xe0042000, 0x20036410}, {0x4002201c, 0x03fffffe}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080},
+                        {0x40021004, 0}, {0x40021018, 1 << 2 | 1 << 14}, {0x4002101c, 0}, {0x4001380c, 0x200c},
+                        {0x40010800, 0x44444444}, {0x40010804, 0x444444b4}, {0x40010808, 0}, {0x4001080c, 0}};
+        worker.post([&worker, p = t.release()] {
+            worker.open(std::unique_ptr<Transport>(p));
+            worker.chain()->detect();
+            worker.chain()->setIrLength(0, 4);
+            worker.chain()->setIrLength(1, 5);
+            auto b = std::make_shared<Bsdl>(); // just enough to be sampled
+            b->irLength = 5;
+            b->boundaryLength = 1;
+            b->cells.resize(1);
+            b->opcodes["SAMPLE"] = {"00010"};
+            worker.chain()->assign(1, b);
+        });
+        QVERIFY(r.available());
+        r.start(); // read protection
+        QTRY_VERIFY(!r.busy());
+        QVERIFY(!r.on());
+        QVERIFY(r.message().contains("RDP"));
+        worker.post([&] { chip->memory[0x4002201c] = 0x03fffffc; });
+        r.start();
+        QTRY_VERIFY(r.on());
+        QVERIFY(r.message().isEmpty());
+        QCOMPARE(r.at(1, "PA9", -1)->function, "USART1_TX");
+        QVERIFY(!r.at(0, "PA9", -1));
+
+        worker.setRunning(true);
+        QTest::qWait(400);
+        QCOMPARE(r.changes(), 0);
+        worker.post([&] { chip->memory[0x40010804] = 0x44444434; }); // now an output
+        QTRY_COMPARE(r.changes(), 1);
+        QCOMPARE(r.at(1, "PA9", -1)->kind, PinUse::Output);
+        QCOMPARE(r.at(1, "PA9", 0)->function, "USART1_TX");
+        const auto h = r.history(1, "PA9");
+        QCOMPARE(h.size(), 2u);
+        QVERIFY(h[1].first > 0.2);
+        QCOMPARE(r.history(1, "PA0").size(), 1u);
+        r.cleared();
+        QCOMPARE(r.changes(), 0);
+        QCOMPARE(r.at(1, "PA9", 0)->kind, PinUse::Output);
+        r.stop();
+        QVERIFY(!r.at(1, "PA9", -1));
+        worker.post([&] { QCOMPARE(chip->writesToMemory, 0); });
+        worker.setRunning(false);
+    }
+
     void firmwareUpdate()
     {
         FirmwareUpdate u;
@@ -1058,6 +1175,42 @@ private slots:
         run(23);
         QVERIFY(!p.done());
         QVERIFY(p.message().contains("JTAGulator"));
+
+        SimBlueTag::State pico;
+        p.setOpener([&](const QString &) { return std::make_unique<SimBlueTag>(pico); });
+        const auto withPico = [&](int last, const QString &kind) {
+            p.start("/dev/ttyACM9", 3.3, 0, last, kind);
+            QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 10000);
+        };
+        withPico(3, "jtag");
+        QCOMPARE(p.firmware(), "2.1.2");
+        QCOMPARE(p.results().size(), 1);
+        r = p.results()[0].toMap();
+        QCOMPARE(r["tdo"].toInt(), 3);
+        QCOMPARE(r["reads"].toInt(), 3);
+        QVERIFY(r["reliable"].toBool());
+        QCOMPARE(p.address(0), "2,3,1,0");
+        QCOMPARE(p.adapter(), "bluetag");
+        withPico(3, "swd");
+        QCOMPARE(p.results()[0].toMap()["swclk"].toInt(), 1);
+        withPico(7, "uart");
+        QVERIFY(p.message().contains("Firmware"));
+        pico.corrected = true;
+        withPico(7, "uart");
+        QCOMPARE(p.results()[0].toMap()["rxd"].toInt(), 5);
+        p.openTerminal(0);
+        QTRY_VERIFY(p.terminal());
+        p.cancel();
+        QTRY_VERIFY(!p.busy());
+        pico.corrected = false;
+        pico.pins.tms = 8;
+        withPico(3, "jtag");
+        QVERIFY(p.done());
+        QVERIFY(p.results().isEmpty());
+        pico.mode = "adapter";
+        withPico(3, "jtag");
+        QVERIFY(!p.done());
+        QVERIFY(p.message().contains("Adapter"));
     }
 
     // The windows must hear of the chip once its file has settled the lengths.
@@ -1110,7 +1263,8 @@ private slots:
         Queries q(worker, [&] { return devices; });
         worker.post([&worker] {
             auto chip = std::make_unique<FakeStm32>();
-            chip->memory = {{0xe0042000, 0x20036410}, {0x4002201c, 0x03fffffc}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080}};
+            chip->memory = {{0xe0042000, 0x20036410}, {0x4002201c, 0x03fffffc}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080},
+                            {0x1ffff800, 0x00ff5aa5}, {0x1ffff804, 0xffffffff}, {0x1ffff808, 0xffffffff}, {0x1ffff80c, 0xffffffff}};
             worker.open(std::move(chip));
             worker.chain()->detect();
             worker.chain()->setIrLength(0, 4);
@@ -1123,16 +1277,48 @@ private slots:
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         window->show();
-        q.check();
-        QTRY_COMPARE(q.protection(), "off");
         const std::function<int(QQuickItem *)> rows = [&](QQuickItem *item) {
             int n = item->objectName() == "region" && item->isVisible() && item->width() > window->width() / 2;
             for (QQuickItem *child : item->childItems())
                 n += rows(child);
             return n;
         };
+        // Visible at once, without any access to the chip.
         QCOMPARE(q.regions().size(), 6);
         QTRY_COMPARE(rows(window->contentItem()), 6);
+        QCOMPARE(q.protection(), "unknown");
+        QCOMPARE(q.regions()[0].toMap()["size"].toInt(), 0);
+        QVERIFY(!q.regions()[0].toMap()["known"].toBool());
+        q.check();
+        QTRY_COMPARE(q.protection(), "off");
+        QCOMPARE(q.regions()[0].toMap()["size"].toInt(), 128 * 1024);
+        QTRY_COMPARE(rows(window->contentItem()), 6);
+
+        // Reading a part first checks the chip, then reads on its own.
+        q.reset();
+        QCOMPARE(q.regions()[2].toMap()["address"].toUInt(), 0x1ffff800u);
+        q.dump(2);
+        QTRY_VERIFY(q.dumpRows() > 0 || !q.message().isEmpty());
+        QCOMPARE(q.message(), QString());
+        QCOMPARE(q.dumpRows(), 1);
+        QTRY_VERIFY(!q.busy());
+        QCOMPARE(q.protection(), "off");
+
+        // With read protection the flash stays closed.
+        worker.post([&worker] {
+            auto chip = std::make_unique<FakeStm32>();
+            chip->memory = {{0xe0042000, 0x20036410}, {0x4002201c, 0x03fffffe}, {0x40022020, 0xffffffff}, {0x1ffff7e0, 0xffff0080}};
+            worker.open(std::move(chip));
+            worker.chain()->detect();
+            worker.chain()->setIrLength(0, 4);
+            worker.chain()->setIrLength(1, 5);
+        });
+        q.reset();
+        q.dump(0);
+        QTRY_COMPARE(q.protection(), "on");
+        QVERIFY(!q.busy());
+        QCOMPARE(q.dumpRows(), 0);
+        QVERIFY(!q.regions()[0].toMap()["readable"].toBool());
     }
 
     // A cursor ahead of the recording shows values as soon as it gets there.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import ProperProbe.Items
 
@@ -42,6 +43,14 @@ Card {
             text: qsTr("Alle Chips")
             hint: qsTr("Alle Chips der Kette nebeneinander zeigen")
             onClicked: root.all = !root.all
+        }
+        PmButton {
+            visible: session.roles.available
+            implicitHeight: 28; accent: Pm5.violet
+            enabled: !session.roles.busy; checked: session.roles.on
+            text: session.roles.changes > 0 ? qsTr("Pin-Funktionen · %1 Wechsel").arg(session.roles.changes) : qsTr("Pin-Funktionen")
+            hint: qsTr("Liest aus dem Chip, wofür sein Programm die Pins gerade benutzt")
+            onClicked: { if (session.roles.on) session.roles.stop(); else { understood.checked = false; ask.open() } }
         }
         PmButton { implicitHeight: 28; text: qsTr("Kurven"); hint: qsTr("Zurück zu den Kurven (Esc)"); onClicked: root.closed() }
     }
@@ -107,8 +116,35 @@ Card {
     }
     Text {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
-        text: root.hoverInfo || qsTr("Ansicht von oben. Ein Klick auf einen Pin zeigt oder entfernt seine Kurve.")
+        text: root.hoverInfo || session.roles.message || qsTr("Ansicht von oben. Ein Klick auf einen Pin zeigt oder entfernt seine Kurve.")
         color: root.hoverInfo ? Pm5.text : Pm5.dim; font.pixelSize: 13
+    }
+    Dialog {
+        id: ask
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: 520; padding: 22
+        background: Card { accent: Pm5.violet; color: Pm5.popup }
+        contentItem: Column {
+            spacing: 14
+            Text { text: qsTr("Pin-Funktionen auslesen"); color: Pm5.text; font.pixelSize: 17; font.bold: true }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25; color: Pm5.text; font.pixelSize: 13
+                text: qsTr("ProperProbe liest über den Debug-Port, wie das Programm jeden Pin eingestellt hat und ob UART, SPI, I²C, Timer oder Wandler dahinter eingeschaltet sind. Der Prozessor läuft weiter, geschrieben wird nichts.")
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25; color: Pm5.dim; font.pixelSize: 12
+                text: qsTr("• Während der Aufzeichnung wird das wiederholt. Board aus- und einschalten zeigt, wie die Pins beim Start benutzt werden; Cursor A in den Kurven wählt den Zeitpunkt.\n• Die Aufzeichnung bekommt dadurch kurze Lücken, und sehr kurze Wechsel können fehlen.\n• Ist der Ausleseschutz (RDP) aktiv, kann schon der erste Zugriff das Programm im Gerät bis zum Aus- und Einschalten hängen lassen. Heizungen, Motoren und Ähnliches vorher abklemmen.")
+            }
+            RiskCheck { id: understood; width: parent.width; text: qsTr("Verstanden, das Gerät verträgt das") }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                PmButton { text: qsTr("Abbrechen"); accent: Pm5.dim; onClicked: ask.close() }
+                PmButton { text: qsTr("Auslesen"); accent: Pm5.violet; enabled: understood.checked; onClicked: { session.roles.start(); ask.close() } }
+            }
+        }
     }
     PmMenu {
         id: shapes

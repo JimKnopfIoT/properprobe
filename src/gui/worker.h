@@ -57,6 +57,9 @@ public:
     properprobe::Chain *chain() { return chain_.get(); }
     // Runs once before the chain is closed, to leave the chip in order.
     void setFarewell(std::function<void(properprobe::Chain &)> f) { farewell_ = std::move(f); }
+    // Called after a good sample with its time; the flag: the first one after a gap.
+    using Between = std::function<void(properprobe::Chain &, double, bool)>;
+    void setBetween(Between b) { between_ = std::move(b); }
     // Called before every sample with the time; also limits the sample rate.
     void setDemoClock(Clock c) { demoClock_ = std::move(c); }
     void forgetLast() { last_.clear(); }
@@ -70,6 +73,7 @@ private:
     std::unique_ptr<properprobe::Transport> transport_;
     std::unique_ptr<properprobe::Chain> chain_;
     Clock demoClock_;
+    Between between_;
     std::function<void(properprobe::Chain &)> farewell_;
     std::vector<properprobe::Bits> last_;
     properprobe::Survey survey_;
