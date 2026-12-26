@@ -210,7 +210,27 @@ while plugging it in and copy the `.uf2` file onto the drive that appears.
 - A search for JTAG or SWD cannot be stopped, only by unplugging.
 
 Tested on a Pico H with an STM32F103RB: finding JTAG and watching the pins with
-blueTag 2.1.2 and the extended firmware, finding a UART with the latter.
+blueTag 2.1.2 and the extended firmware, finding a UART, the terminal and writing
+the firmware from ProperProbe with the latter.
+
+<table>
+  <tr>
+    <td width="50%"><a href="media/pico-jtag.jpg"><img src="media/pico-jtag.jpg" alt="JTAG found with a Pico"></a></td>
+    <td width="50%"><a href="media/pico-uart.jpg"><img src="media/pico-uart.jpg" alt="UART found with a Pico"></a></td>
+  </tr>
+  <tr>
+    <td>JTAG found, and where the wires are</td>
+    <td>A UART with its baud rate and what the board sends</td>
+  </tr>
+  <tr>
+    <td><a href="media/pico-package.jpg"><img src="media/pico-package.jpg" alt="Pins read through a Pico"></a></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td>The pins of the STM32F103RB, read through the Pico</td>
+    <td></td>
+  </tr>
+</table>
 
 ## New firmware for a JTAGulator, Husky or Pico
 
@@ -331,8 +351,8 @@ How often they read all pins, measured with an STM32F1:
 |---|---|---|---|
 | SEGGER J-Link | about 3300 to 3700 | 6 to 15 MHz | up to about 10 kHz |
 | Olimex ARM-USB-TINY-H | about 3300 to 3500 | 6 to 15 MHz | up to about 100 kHz |
-| ChipWhisperer Husky | about 700 | fixed, about 500 kHz | too slow |
-| Raspberry Pi Pico with blueTag | about 830 | set by its firmware | too slow |
+| ChipWhisperer Husky | about 700 to 880 | fixed, about 500 kHz | too slow |
+| Raspberry Pi Pico with blueTag | about 830 with blueTag 2.1.2, 910 to 920 with the extended firmware | set by its firmware | too slow |
 | JTAGulator | about 21 | set by its firmware | too slow |
 
 At 1 MHz, the setting on the start page, the J-Link reaches about 1900. Not all
