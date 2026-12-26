@@ -5,6 +5,9 @@ show the pins of JTAG devices as live waveforms, without probes and without
 disturbing the board. It is a Linux desktop program, made for slow signals such
 as power-up sequences, resets and status lines, not for decoding fast buses.
 
+**Also for phones:** [harbour-properprobe](https://github.com/JimKnopfIoT/harbour-properprobe)
+is the version for Sailfish OS, with the adapter on the USB port of the phone.
+
 ![Waveforms of a board starting up](media/waveforms.jpg)
 
 > **Early version.** Tested on real hardware with a J-Link, an Olimex
